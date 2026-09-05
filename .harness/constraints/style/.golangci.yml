@@ -1,0 +1,56 @@
+# golangci-lint 配置 — gostats
+#
+# 在仓库根运行：golangci-lint run ./...
+# 版本：golangci-lint >= 2.0（version: "2" 配置格式）
+# 参照 litkit 主项目，按统计库精简（去掉 bodyclose 等网络相关 linter）。
+
+version: "2"
+
+run:
+  timeout: 5m
+  tests: false
+
+linters:
+  enable:
+    - govet
+    - errcheck
+    - staticcheck
+    - unused
+    - ineffassign
+    - gocritic
+    - revive
+    - misspell
+    - gosec
+    - goconst
+    - gocyclo
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+      check-blank: false
+    revive:
+      rules:
+        - name: exported
+          severity: warning
+          disabled: false
+        - name: package-comments
+          severity: warning
+          disabled: false
+    gocyclo:
+      min-complexity: 20
+    goconst:
+      min-len: 3
+      min-occurrences: 4
+    gosec:
+      excludes:
+        - G104
+        - G404
+
+  exclusions:
+    dirs:
+      - .harness
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
