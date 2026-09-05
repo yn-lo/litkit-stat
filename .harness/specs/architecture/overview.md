@@ -11,7 +11,7 @@ owner: gostats-core
 - Go 1.26（module `github.com/<owner>/gostats`）
 - 算源五库：gonum/stat(+distuv) · aclements/go-moremath/stats · montanaflynn/stats · HazelnutParadise/insyra/stats · glycerine/fisherexact
 - CLI：cobra，JSON stdin/stdout
-- 对拍：R（`stats`/`rstatix`/`lavaan`/`survival`）作 oracle，开发期/CI 用
+- 对拍：R（`stats`/`rstatix`/`lavaan`/`survival`）作 oracle（二期建设，本期不依赖）
 
 ## 产物划分
 

@@ -1,7 +1,7 @@
 # 功能设计：统计分析包
 
 ---
-last_updated: 2026-09-04
+last_updated: 2026-09-05
 status: draft
 owner: gostats-core
 ---
@@ -86,8 +86,8 @@ owner: gostats-core
 ### cmd/gostats（入口层）
 `gostats --data x.csv`（默认出结构化 JSON；`--report` 等图表/报告旗标留待未来版本；`--engine r` 旗标位预留，二期实现）；CLI 负责唯一 I/O（读入数据、输出 JSON）。
 
-### oracle（对拍基建，不进主二进制）
-R 对拍脚本、标准答案、对拍工具，归属本仓，见 `.harness/constraints/oracle/`。
+### oracle（对拍基建，不进主二进制，二期建设）
+R 对拍脚本、标准答案、对拍工具，归属本仓，见 `.harness/constraints/oracle/`；本期教科书算例验证不依赖它。
 
 ## 关键规则/约束
 
@@ -104,7 +104,7 @@ R 对拍脚本、标准答案、对拍工具，归属本仓，见 `.harness/cons
 
 - [ ] TDD：`Analyze` 决策链——正态数据走 t / 非正态自动落 Mann-Whitney（教科书已知数据对拍）
 - [ ] t/配对 t/Mann-Whitney 各一个已知数据用例（go-moremath 直出），断言统计量/p 与教科书或 SPSS 一致
-- [ ] Wilcoxon 符号秩/ANOVA/Kruskal-Wallis 已知数据用例（insyra），**须先与 R 对拍建立标准答案**再断言
+- [ ] Wilcoxon 符号秩/单因素 ANOVA/Kruskal-Wallis 已知数据用例（insyra），期望值双源核对（教材 + SPSS/R 发表输出），覆盖含结与不均衡 n 边界用例
 - [ ] 卡方 2×2：断言 χ²、df、p 与手工计算一致；Fisher 精确小样本用例
 - [ ] 相关：Pearson/Spearman/Kendall 已知数列断言 r/ρ
 - [ ] 正态性：正态样本 PASS、偏态/离群样本 FAIL 且降级路径正确

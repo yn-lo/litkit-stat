@@ -1,7 +1,7 @@
 # 统计包选型与覆盖矩阵 — gostats
 
 ---
-last_updated: 2026-09-04
+last_updated: 2026-09-05
 status: active
 owner: gostats-core
 ---
@@ -62,10 +62,10 @@ owner: gostats-core
 | 配对 t | go-moremath `PairedTTest` | ✅ |
 | 单样本 t | go-moremath `OneSampleTTest` | ✅ |
 | Mann-Whitney U | go-moremath `MannWhitneyUTest` | ✅ |
-| Wilcoxon 符号秩 | insyra `WilcoxonTest` | ✅（需对拍） |
-| 单/双/重复 ANOVA | insyra `*ANOVA` | ✅（需对拍） |
-| Kruskal-Wallis | insyra `KruskalWallis` | ✅（需对拍） |
-| Friedman | insyra `Friedman` | ✅（需对拍） |
+| Wilcoxon 符号秩 | insyra `WilcoxonTest` | ✅（本期·教科书双源验证） |
+| 单/双/重复 ANOVA | insyra `*ANOVA` | ✅（单因素本期·教科书双源验证；双/重复二期） |
+| Kruskal-Wallis | insyra `KruskalWallis` | ✅（本期·教科书双源验证） |
+| Friedman | insyra `Friedman` | ✅（二期） |
 | 卡方（拟合/独立性） | gonum `ChiSquare` + distuv 求 p / insyra `ChiSquareTest` / fisherexact `ChiSquareYates` | ✅ |
 | Fisher 精确 2×2 | fisherexact `FisherExact` | ✅ |
 | Pearson | gonum / montanaflynn `Correlation` | ✅ |

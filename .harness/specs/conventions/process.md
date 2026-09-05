@@ -25,7 +25,7 @@ owner: gostats-core
 - **分层单向**：`cmd/` → `stats/`；详见 [`../architecture/boundaries.md`](../architecture/boundaries.md)
 - **stats 纯计算**：只 import math 系 + 算源五库；禁止网络/I/O/文件/数据库依赖（arch-check 强制）
 - **统计正确性红线**：p 值/自由度一律由上游库计算，**禁止手写近似公式**
-- **insyra 门槛**：未过 R oracle 对拍的 insyra 函数不暴露
+- **insyra 门槛**：未过教科书双源核对 + 边界用例验证的 insyra 函数不暴露（大规模随机对拍二期补强）
 - **契约稳定**：`Result` 字段只增不改名不删，见 [`../reference/api.md`](../reference/api.md)
 - **注释**：中文注释；导出类型/函数必须有 godoc；复杂逻辑解释"为什么"
 
