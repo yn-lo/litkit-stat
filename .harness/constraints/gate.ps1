@@ -1,4 +1,4 @@
-# gostats 全量门禁 — Windows PowerShell
+﻿# gostats 全量门禁 — Windows PowerShell
 #
 # 用法：.harness/constraints/gate.ps1
 # 一步跑完：gofmt → build → lint → vet → test+cover → govulncheck → arch-check → oracle-check。

@@ -1,0 +1,39 @@
+// Package stats 提供护理与临床科研统计检验的纯计算库。
+//
+// 分层：本包是唯一 import 五库算源（gonum / go-moremath / montanaflynn /
+// insyra / fisherexact）的层；纯计算，禁止网络/I/O/文件系统依赖。
+// 设计见 .harness/specs/design/feature-stats.md；Result 契约见
+// .harness/specs/reference/api.md（字段只增不改名、不删）。
+package stats
+
+import "errors"
+
+// Result 是全部统计检验的结构化结果契约（api.md 固定字段）。
+// 字段只增不改名、不删，是所有消费者（litkit / CLI / AI）的唯一稳定边界。
+type Result struct {
+	Test       string            // 最终选定的检验名（如 "Welch t-test"）
+	Statistic  float64           // 检验统计量
+	DoF        float64           // 自由度（不适用时为 0）
+	P          float64           // p 值
+	EffectSize float64           // 效应量（可得项；不适用时为 0）
+	Checks     []AssumptionCheck // 每项假设校验的 PASS/FAIL + 白话补救
+	Note       string            // 给 AI/人类的白话流程说明（含算源归属）
+}
+
+// AssumptionCheck 是单条假设校验结果。
+type AssumptionCheck struct {
+	Name   string  // 校验名（如 "正态性 normal distribution"）
+	Pass   bool    // 是否通过（p >= 0.05 视为通过）
+	PValue float64 // 校验 p 值
+	Tell   string  // 人类可读的补救建议
+}
+
+// 公共错误（CLI 层据此映射退出码：样本/输入类错误 → 退出码 2）。
+var (
+	ErrEmpty          = errors.New("样本为空")
+	ErrTooSmall       = errors.New("样本量不足（至少需要 2 个观测）")
+	ErrLengthMismatch = errors.New("成对样本长度不一致")
+	ErrGroups         = errors.New("至少需要两组数据")
+	ErrTableShape     = errors.New("列联表形状不合法")
+	ErrZeroVariance   = errors.New("样本方差为零，检验不可计算")
+)

@@ -1,0 +1,27 @@
+# 编译产物（CLI 二进制）
+/gostats
+/gostats.exe
+*.exe
+
+# 测试与覆盖率产物
+coverage.out
+*.test
+*.prof
+
+# 本地临时目录 / 缓存
+.scratch/
+
+# 环境与密钥（conventions/process.md：不提交 .env）
+.env
+.env.*
+
+# R oracle 临时输出（对拍脚本产生的中间文件）
+Rplots.pdf
+.oracle-tmp/
+
+# 编辑器 / 系统垃圾
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,7 +1,7 @@
 // arch_check 检查 gostats 分层架构：
 //
-//	1. stats/ 必须纯计算 —— 禁止 import 网络/I/O 标准库与第三方 I/O 包
-//	2. 分层方向单向：cmd/gostats → stats/，stats/ 不得依赖 cmd/
+//  1. stats/ 必须纯计算 —— 禁止 import 网络/I/O 标准库与第三方 I/O 包
+//  2. 分层方向单向：cmd/gostats → stats/，stats/ 不得依赖 cmd/
 //
 // 运行方式（在仓库根）：go run .harness/constraints/arch/main.go
 // 退出码：0 = 通过（无输出）；1 = 违规（只输出错误）。
