@@ -2,6 +2,7 @@ package stats
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/glycerine/fisherexact"
 	"gonum.org/v1/gonum/stat"
@@ -56,25 +57,45 @@ func ChiSquareTest(table [][]int) (Result, error) {
 	}
 	chi := stat.ChiSquare(obs, exp)
 	df := float64((r - 1) * (c - 1))
+	cramersV := math.Sqrt(chi / (grand * math.Min(float64(r-1), float64(c-1))))
 	return Result{
-		Test:      "Chi-square test of independence",
-		Statistic: chi,
-		DoF:       df,
-		P:         distuv.ChiSquared{K: df}.Survival(chi),
-		Note:      "卡方独立性检验（r×c 列联表，未做连续性校正）；χ²/p 由 gonum stat.ChiSquare + distuv.ChiSquared 计算。",
+		Test:        "Chi-square test of independence",
+		Statistic:   chi,
+		DoF:         df,
+		P:           distuv.ChiSquared{K: df}.Survival(chi),
+		EffectSize:  cramersV,
+		EffectSizes: []EffectSizeEntry{{Type: "cramers_v", Value: cramersV}},
+		Stats: map[string]float64{
+			keyNTotal: grand,
+			"df":      df,
+		},
+		Note: fmt.Sprintf("卡方独立性检验（r×c 列联表，未做连续性校正）；χ²(%d)=%.4f/p 由 gonum stat.ChiSquare + distuv.ChiSquared 计算，Cramer's V=√(χ²/n·min(r-1,c-1))。", int(df), chi),
 	}, nil
 }
 
 // FisherExact Fisher 精确检验（2×2 列联表，双侧）。
-// p 由 glycerine/fisherexact FisherExactTest22 计算，与 R fisher.test 一致。
+// p 由 glycerine/fisherexact FisherExactTest22 计算，与 R fisher.test 一致；
+// OR=ad/bc 由四格直接计算（含零单元格时为未定义，不进结果）。
 func FisherExact(table [][]int) (Result, error) {
 	if len(table) != 2 || len(table[0]) != 2 || len(table[1]) != 2 {
 		return Result{}, fmt.Errorf("%w：Fisher 精确检验仅支持 2×2 列联表", ErrTableShape)
 	}
-	_, _, p, _ := fisherexact.FisherExactTest22(table[0][0], table[0][1], table[1][0], table[1][1])
-	return Result{
+	a, b, c, d := table[0][0], table[0][1], table[1][0], table[1][1]
+	_, _, p, _ := fisherexact.FisherExactTest22(a, b, c, d)
+	r := Result{
 		Test: "Fisher's exact test",
 		P:    p,
+		Stats: map[string]float64{
+			"n_total": float64(a + b + c + d),
+		},
 		Note: "Fisher 精确检验（2×2，双侧）；p 由 glycerine/fisherexact FisherExactTest22 计算（与 R fisher.test 一致）。",
-	}, nil
+	}
+	if or := float64(a*d) / float64(b*c); !math.IsNaN(or) && !math.IsInf(or, 0) {
+		r.EffectSize = or
+		r.EffectSizes = []EffectSizeEntry{{Type: "odds_ratio", Value: or}}
+		r.Note += " OR=ad/bc 由四格直接计算。"
+	} else {
+		r.Note += " OR 未定义（存在零单元格），不计入结果。"
+	}
+	return r, nil
 }

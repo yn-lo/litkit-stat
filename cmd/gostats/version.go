@@ -19,7 +19,7 @@ func writeJSON(w io.Writer, r stats.Result) error {
 	return json.NewEncoder(w).Encode(r)
 }
 
-// versionText 输出 gostats 自身版本 + 上游五库版本（api.md 必带 --version）。
+// versionText 输出 gostats 自身版本 + 上游算源版本（api.md 必带 --version）。
 // 依赖版本取自已构建二进制的 module 信息，便于对接方记录/复现环境。
 func versionText() string {
 	var b strings.Builder
@@ -32,8 +32,6 @@ func versionText() string {
 	}
 	want := map[string]string{
 		"gonum.org/v1/gonum":                 "gonum",
-		"github.com/aclements/go-moremath":   "go-moremath",
-		"github.com/montanaflynn/stats":      "montanaflynn/stats",
 		"github.com/HazelnutParadise/insyra": "insyra",
 		"github.com/glycerine/fisherexact":   "fisherexact",
 	}

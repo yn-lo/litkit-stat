@@ -255,8 +255,8 @@ func dispatch(name string, d *dataset) (stats.Result, error) {
 	case "kendall":
 		return twoCol(d, stats.Kendall)
 	case "lilliefors":
-		if len(d.columns) == 0 {
-			return stats.Result{}, fmt.Errorf("%w：正态性检验需要宽格式数据", errBadInput)
+		if len(d.columns) != 1 {
+			return stats.Result{}, fmt.Errorf("%w：正态性检验仅支持宽格式单列数据（当前 %d 列，只测单一样本）", errBadInput, len(d.columns))
 		}
 		return stats.Lilliefors(d.columns[0])
 	case "ks":

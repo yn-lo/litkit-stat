@@ -1,66 +1,90 @@
 package stats
 
 import (
-	mstats "github.com/montanaflynn/stats"
+	"fmt"
+
+	insystats "github.com/HazelnutParadise/insyra/stats"
 	"gonum.org/v1/gonum/stat"
 )
 
 // 本文件封装相关性检验。算源归属：
-//   - Pearson ← gonum stat.Correlation
-//   - Spearman ← montanaflynn stats.Spearman
-//   - Kendall τ ← gonum stat.Kendall
-//
-// 本期仅输出相关系数（feature-stats.md 测试要求断言 r/ρ），
-// 不做显著性检验：P/DoF 保持 0 表示不适用。
+//   - Pearson / Spearman / Kendall ← insyra Correlation
+//   - r/ρ/τ、p 值、自由度、95%CI 由 insyra 推断（Pearson/Spearman 走 t 分布 +
+//     Fisher z 变换；Kendall 小样本精确/大样本 z 近似），与 R cor.test 一致。
+//   - 方差预检用 gonum stat.StdDev（五库算源之一），保证错误消息/退出码语义。
 
-// Pearson 皮尔逊积差相关。
-// 系数由 gonum stat.Correlation 计算；仅输出系数，未做显著性检验。
-func Pearson(x, y []float64) (Result, error) {
+// checkCorrelation 校验相关可计算：任一变量方差为零时相关未定义，
+// 统一转明确错误（insyra 内部同样校验，这里提前拦截保证错误消息一致）。
+func checkCorrelation(x, y []float64) error {
 	if len(x) != len(y) {
-		return Result{}, ErrLengthMismatch
+		return ErrLengthMismatch
 	}
 	if len(x) < 2 {
-		return Result{}, ErrTooSmall
+		return ErrTooSmall
 	}
-	return Result{
-		Test:      "Pearson correlation",
-		Statistic: stat.Correlation(x, y, nil),
-		Note:      "Pearson 相关；系数由 gonum stat.Correlation 计算。仅输出系数，未做显著性检验（P=0 表示不适用）。",
-	}, nil
+	if stat.StdDev(x, nil) == 0 || stat.StdDev(y, nil) == 0 {
+		return fmt.Errorf("%w：相关变量方差为零，相关系数不可计算", ErrZeroVariance)
+	}
+	return nil
 }
 
-// Spearman 斯皮尔曼秩相关。
-// 系数由 montanaflynn stats.Spearman 计算（含结处理）；仅输出系数，未做显著性检验。
-func Spearman(x, y []float64) (Result, error) {
-	if len(x) != len(y) {
-		return Result{}, ErrLengthMismatch
+// correlationResult 统一组装 insyra CorrelationResult → Result。
+// Statistic 即系数本身（r/ρ/τ，同时充当主效应量）；P/DoF/CI 由 insyra 透传。
+// EffectSizes 以命名项透传系数（type 为 pearson_r/spearman_rho/kendall_tau_b），
+// 使"算源输出不淹没"契约与其它检验一致（相关系数即效应量，R cor.test 同义）。
+func correlationResult(test, typ, note string, r *insystats.CorrelationResult) Result {
+	res := Result{
+		Test:        test,
+		Statistic:   r.Statistic,
+		EffectSize:  r.Statistic,
+		P:           r.PValue,
+		CI:          r.CI,
+		EffectSizes: []EffectSizeEntry{{Type: typ, Value: r.Statistic}},
+		Note:        note,
 	}
-	if len(x) < 2 {
-		return Result{}, ErrTooSmall
+	if r.DF != nil {
+		res.DoF = *r.DF
 	}
-	rho, err := mstats.Spearman(mstats.Float64Data(x), mstats.Float64Data(y))
+	return res
+}
+
+// Pearson 皮尔逊积差相关。r/p/自由度/95%CI 由 insyra Correlation 计算。
+func Pearson(x, y []float64) (Result, error) {
+	if err := checkCorrelation(x, y); err != nil {
+		return Result{}, err
+	}
+	r, err := insystats.Correlation(toInsyraList(x), toInsyraList(y), insystats.PearsonCorrelation)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{
-		Test:      "Spearman correlation",
-		Statistic: rho,
-		Note:      "Spearman 秩相关；系数由 montanaflynn stats.Spearman 计算（含结处理）。仅输出系数，未做显著性检验（P=0 表示不适用）。",
-	}, nil
+	return correlationResult("Pearson correlation", "pearson_r", "Pearson 相关；r/p/自由度/95%CI 由 insyra Correlation 计算（t 检验 + Fisher z 变换，与 R cor.test 一致）。", r), nil
 }
 
-// Kendall Kendall τ-b 秩相关。
-// 系数由 gonum stat.Kendall 计算；仅输出系数，未做显著性检验。
+// Spearman 斯皮尔曼秩相关（含结处理）。ρ/p/自由度/95%CI 由 insyra Correlation 计算。
+func Spearman(x, y []float64) (Result, error) {
+	if err := checkCorrelation(x, y); err != nil {
+		return Result{}, err
+	}
+	r, err := insystats.Correlation(toInsyraList(x), toInsyraList(y), insystats.SpearmanCorrelation)
+	if err != nil {
+		return Result{}, err
+	}
+	return correlationResult("Spearman correlation", "spearman_rho", "Spearman 秩相关；ρ/p/自由度/95%CI 由 insyra Correlation 计算（无结时 AS-89 精确/近似，有结时 t 检验，与 R cor.test 一致）。", r), nil
+}
+
+// Kendall Kendall τ-b 秩相关。τ/p 由 insyra Correlation 计算
+// （小样本 n≤7 精确置换；大样本 z 近似，与 R cor.test 一致）。
+// 上游未提供 CI，DoF 保持 0 表示不适用。
 func Kendall(x, y []float64) (Result, error) {
-	if len(x) != len(y) {
-		return Result{}, ErrLengthMismatch
+	if err := checkCorrelation(x, y); err != nil {
+		return Result{}, err
 	}
-	if len(x) < 2 {
-		return Result{}, ErrTooSmall
+	r, err := insystats.Correlation(toInsyraList(x), toInsyraList(y), insystats.KendallCorrelation)
+	if err != nil {
+		return Result{}, err
 	}
-	return Result{
-		Test:      "Kendall tau-b correlation",
-		Statistic: stat.Kendall(x, y, nil),
-		Note:      "Kendall τ-b 秩相关；系数由 gonum stat.Kendall 计算。仅输出系数，未做显著性检验（P=0 表示不适用）。",
-	}, nil
+	res := correlationResult("Kendall tau-b correlation", "kendall_tau_b", "Kendall τ-b 秩相关；τ/p 由 insyra Correlation 计算（小样本 n≤7 精确置换、大样本 z 近似，与 R cor.test 一致）；上游未提供 CI。", r)
+	res.CI = nil
+	res.DoF = 0
+	return res, nil
 }

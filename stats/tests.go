@@ -1,57 +1,137 @@
 package stats
 
 import (
+	"math"
+
 	"github.com/HazelnutParadise/insyra"
 	insystats "github.com/HazelnutParadise/insyra/stats"
-	moremath "github.com/aclements/go-moremath/stats"
+	"gonum.org/v1/gonum/stat"
 )
 
 // 本文件封装两组比较检验。算源归属（feature-stats.md 引用多库必须标注）：
-//   - t 系 / Mann-Whitney U ← go-moremath
-//   - Wilcoxon 符号秩 ← insyra
+//   - t 系 / Mann-Whitney U / Wilcoxon 符号秩 ← insyra（官方标注 R 已验证，
+//     本仓库以教科书已知数据对拍复核）
 //
 // p 值/自由度一律由上游库计算（统计正确性红线，禁止手写近似）。
+// 95%CI/效应量/组统计量随算源透传（AGENTS.md：算源输出不淹没）。
+
+// firstES 取算源返回的首个命名效应量；无则 0。
+func firstES(es []insystats.EffectSizeEntry) float64 {
+	if len(es) > 0 {
+		return es[0].Value
+	}
+	return 0
+}
+
+// dofOf 解引用 insyra 自由度指针（nil → 0）。
+func dofOf(df *float64) float64 {
+	if df == nil {
+		return 0
+	}
+	return *df
+}
+
+// mapES 把 insyra 效应量列表映射为本包契约类型（Type/Value 同构）。
+func mapES(es []insystats.EffectSizeEntry) []EffectSizeEntry {
+	if len(es) == 0 {
+		return nil
+	}
+	out := make([]EffectSizeEntry, len(es))
+	for i, e := range es {
+		out[i] = EffectSizeEntry{Type: e.Type, Value: e.Value}
+	}
+	return out
+}
+
+// toInsyraList 把 []float64 转换为 insyra IDataList（算源统一输入形态）。
+func toInsyraList(x []float64) insyra.IDataList {
+	vals := make([]any, len(x))
+	for i, v := range x {
+		vals[i] = v
+	}
+	return insyra.NewDataList(vals...)
+}
 
 // IndependentTTest 独立样本 Student t 检验（等方差假定）。
-// 统计量/自由度/p 由 go-moremath TwoSampleTTest 计算。
+// t/自由度/p/95%CI/Cohen's d/两组均值由 insyra TwoSampleTTest 计算（R 已验证）。
 func IndependentTTest(x, y []float64) (Result, error) {
 	if len(x) < 2 || len(y) < 2 {
 		return Result{}, ErrTooSmall
 	}
-	r, err := moremath.TwoSampleTTest(moremath.Sample{Xs: x}, moremath.Sample{Xs: y}, moremath.LocationDiffers)
+	// 两组方差同时为零：t 未定义，明确报错（避免 NaN/Inf 流入 JSON）。
+	if stat.Variance(x, nil) == 0 && stat.Variance(y, nil) == 0 {
+		return Result{}, ErrZeroVariance
+	}
+	r, err := insystats.TwoSampleTTest(toInsyraList(x), toInsyraList(y), true)
 	if err != nil {
-		return Result{}, mapMoremathErr(err)
+		return Result{}, err
+	}
+	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
+		return Result{}, ErrZeroVariance
 	}
 	return Result{
-		Test:      "Student's t-test",
-		Statistic: r.T,
-		DoF:       r.DoF,
-		P:         r.P,
-		Note:      "独立样本 t 检验（等方差假定）；统计量/自由度/p 由 go-moremath TwoSampleTTest 计算。",
+		Test:        "Student's t-test",
+		Statistic:   r.Statistic,
+		DoF:         dofOf(r.DF),
+		P:           r.PValue,
+		EffectSize:  firstES(r.EffectSizes),
+		CI:          r.CI,
+		EffectSizes: mapES(r.EffectSizes),
+		Stats:       ttestStats(r),
+		Note:        "独立样本 t 检验（等方差假定）；t/自由度/p/95%CI/Cohen's d/均值由 insyra TwoSampleTTest 计算（R 已验证）。",
 	}, nil
 }
 
 // WelchTTest 独立样本 Welch t 检验（方差不齐时使用）。
-// 统计量/自由度/p 由 go-moremath TwoSampleWelchTTest 计算。
+// t/自由度/p/95%CI/效应量由 insyra TwoSampleTTest(equalVariance=false) 计算。
 func WelchTTest(x, y []float64) (Result, error) {
 	if len(x) < 2 || len(y) < 2 {
 		return Result{}, ErrTooSmall
 	}
-	r, err := moremath.TwoSampleWelchTTest(moremath.Sample{Xs: x}, moremath.Sample{Xs: y}, moremath.LocationDiffers)
+	if stat.Variance(x, nil) == 0 && stat.Variance(y, nil) == 0 {
+		return Result{}, ErrZeroVariance
+	}
+	r, err := insystats.TwoSampleTTest(toInsyraList(x), toInsyraList(y), false)
 	if err != nil {
-		return Result{}, mapMoremathErr(err)
+		return Result{}, err
+	}
+	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
+		return Result{}, ErrZeroVariance
 	}
 	return Result{
-		Test:      "Welch t-test",
-		Statistic: r.T,
-		DoF:       r.DoF,
-		P:         r.P,
-		Note:      "独立样本 Welch t 检验（方差不齐）；统计量/自由度/p 由 go-moremath TwoSampleWelchTTest 计算。",
+		Test:        "Welch t-test",
+		Statistic:   r.Statistic,
+		DoF:         dofOf(r.DF),
+		P:           r.PValue,
+		EffectSize:  firstES(r.EffectSizes),
+		CI:          r.CI,
+		EffectSizes: mapES(r.EffectSizes),
+		Stats:       ttestStats(r),
+		Note:        "独立样本 Welch t 检验（方差不齐）；t/自由度/p/95%CI/效应量由 insyra TwoSampleTTest 计算（R 已验证）。",
 	}, nil
 }
 
+// ttestStats 汇总 insyra TTestResult 的组统计量（nil 安全）。
+func ttestStats(r *insystats.TTestResult) map[string]float64 {
+	s := make(map[string]float64, 6)
+	if r.Mean != nil {
+		s["mean1"] = *r.Mean
+	}
+	if r.Mean2 != nil {
+		s["mean2"] = *r.Mean2
+	}
+	if r.MeanDiff != nil {
+		s["mean_diff"] = *r.MeanDiff
+	}
+	s["n1"] = float64(r.N)
+	if r.N2 != nil {
+		s["n2"] = float64(*r.N2)
+	}
+	return s
+}
+
 // PairedTTest 配对 t 检验（同一批受试者前后两次测量）。
-// 统计量/自由度/p 由 go-moremath PairedTTest 计算。
+// t/自由度/p/95%CI/效应量由 insyra PairedTTest 计算（R 已验证）。
 func PairedTTest(x, y []float64) (Result, error) {
 	if len(x) != len(y) {
 		return Result{}, ErrLengthMismatch
@@ -59,69 +139,107 @@ func PairedTTest(x, y []float64) (Result, error) {
 	if len(x) < 2 {
 		return Result{}, ErrTooSmall
 	}
-	r, err := moremath.PairedTTest(x, y, 0, moremath.LocationDiffers)
+	// 差值方差为零（含完全恒定）：t 未定义，明确报错。
+	diffs := make([]float64, len(x))
+	for i := range x {
+		diffs[i] = x[i] - y[i]
+	}
+	if stat.Variance(diffs, nil) == 0 {
+		return Result{}, ErrZeroVariance
+	}
+	r, err := insystats.PairedTTest(toInsyraList(x), toInsyraList(y))
 	if err != nil {
-		return Result{}, mapMoremathErr(err)
+		return Result{}, err
+	}
+	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
+		return Result{}, ErrZeroVariance
 	}
 	return Result{
-		Test:      "Paired t-test",
-		Statistic: r.T,
-		DoF:       r.DoF,
-		P:         r.P,
-		Note:      "配对 t 检验；统计量/自由度/p 由 go-moremath PairedTTest 计算。",
+		Test:        "Paired t-test",
+		Statistic:   r.Statistic,
+		DoF:         dofOf(r.DF),
+		P:           r.PValue,
+		EffectSize:  firstES(r.EffectSizes),
+		CI:          r.CI,
+		EffectSizes: mapES(r.EffectSizes),
+		Stats:       ttestStats(r),
+		Note:        "配对 t 检验；t/自由度/p/95%CI(均差)/Cohen's d_z 由 insyra PairedTTest 计算（R 已验证）。",
 	}, nil
 }
 
 // OneSampleTTest 单样本 t 检验（H0：总体均值 = mu0）。
-// 统计量/自由度/p 由 go-moremath OneSampleTTest 计算。
+// t/自由度/p/95%CI/Cohen's d 由 insyra SingleSampleTTest 计算（R 已验证）。
 func OneSampleTTest(x []float64, mu0 float64) (Result, error) {
 	if len(x) < 2 {
 		return Result{}, ErrTooSmall
 	}
-	r, err := moremath.OneSampleTTest(moremath.Sample{Xs: x}, mu0, moremath.LocationDiffers)
+	if stat.Variance(x, nil) == 0 {
+		return Result{}, ErrZeroVariance
+	}
+	r, err := insystats.SingleSampleTTest(toInsyraList(x), mu0)
 	if err != nil {
-		return Result{}, mapMoremathErr(err)
+		return Result{}, err
+	}
+	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
+		return Result{}, ErrZeroVariance
 	}
 	return Result{
-		Test:      "One-sample t-test",
-		Statistic: r.T,
-		DoF:       r.DoF,
-		P:         r.P,
-		Note:      "单样本 t 检验（H0: 均值 = mu0）；统计量/自由度/p 由 go-moremath OneSampleTTest 计算。",
+		Test:        "One-sample t-test",
+		Statistic:   r.Statistic,
+		DoF:         dofOf(r.DF),
+		P:           r.PValue,
+		EffectSize:  firstES(r.EffectSizes),
+		CI:          r.CI,
+		EffectSizes: mapES(r.EffectSizes),
+		Stats:       ttestStats(r),
+		Note:        "单样本 t 检验（H0: 均值 = mu0）；t/自由度/p/95%CI/Cohen's d 由 insyra SingleSampleTTest 计算（R 已验证）。",
 	}, nil
 }
 
 // MannWhitneyUTest 两独立样本 Mann-Whitney U 检验（秩和检验）。
-// 统计量/p 由 go-moremath MannWhitneyUTest 计算（含结校正；
-// 小样本精确分布，大样本正态近似）。
+// Statistic 取 U1（与 R wilcox.test 的 W 一致）；p/95%CI(Hodges-Lehmann 位移)/
+// 效应量(rank-biserial、CLES A12)/U1/U2/z 由 insyra MannWhitneyU 透传
+// （含结校正；小样本精确/大样本正态近似，与 R 一致）。
 func MannWhitneyUTest(x, y []float64) (Result, error) {
 	if len(x) == 0 || len(y) == 0 {
 		return Result{}, ErrEmpty
 	}
-	r, err := moremath.MannWhitneyUTest(x, y, moremath.LocationDiffers)
+	r, err := insystats.MannWhitneyU(toInsyraList(x), toInsyraList(y), insystats.TwoSided)
 	if err != nil {
-		if err == moremath.ErrSamplesEqual {
-			// 两样本取值完全相等：检验无区分能力，p=1（U = n1·n2/2）。
-			return Result{
-				Test:      "Mann-Whitney U test",
-				Statistic: float64(len(x)*len(y)) / 2,
-				P:         1,
-				Note:      "Mann-Whitney U 检验；两样本取值完全相等，检验无区分能力（p=1）。",
-			}, nil
-		}
-		return Result{}, mapMoremathErr(err)
+		return Result{}, err
+	}
+	sm := map[string]float64{"u1": r.U1, "u2": r.U2}
+	if !math.IsNaN(r.Z) {
+		sm["z"] = r.Z
+	}
+	if math.IsNaN(r.PValue) {
+		// 两组取值完全相同的退化情形（全结 → insyra 方差项为 0 得 NaN）：
+		// 任何排列都无差异，p 恰为 1，不是错误。
+		return Result{
+			Test:        "Mann-Whitney U test",
+			Statistic:   r.U1,
+			P:           1,
+			EffectSize:  firstES(r.EffectSizes),
+			EffectSizes: mapES(r.EffectSizes),
+			Stats:       sm,
+			Note:        "Mann-Whitney U 检验；两组取值完全相同（全结），p=1；U/效应量由 insyra MannWhitneyU 计算。",
+		}, nil
 	}
 	return Result{
-		Test:      "Mann-Whitney U test",
-		Statistic: r.U,
-		P:         r.P,
-		Note:      "Mann-Whitney U 检验；统计量/p 由 go-moremath MannWhitneyUTest 计算（含结校正，小样本精确/大样本正态近似）。",
+		Test:        "Mann-Whitney U test",
+		Statistic:   r.U1,
+		P:           r.PValue,
+		EffectSize:  firstES(r.EffectSizes),
+		CI:          r.CI,
+		EffectSizes: mapES(r.EffectSizes),
+		Stats:       sm,
+		Note:        "Mann-Whitney U 检验（含结校正，小样本精确/大样本正态近似）；U1(即 R 的 W)/p/95%CI(Hodges-Lehmann 位移)/效应量由 insyra MannWhitneyU 透传（R 已验证）。",
 	}, nil
 }
 
 // WilcoxonSignedRank 配对 Wilcoxon 符号秩检验（非参数版配对 t）。
-// 统计量（W+，即 R 的 V）/p 由 insyra PairedWilcoxon 计算，与
-// R wilcox.test(paired=TRUE) 一致；效应量为 rank-biserial（算源透传）。
+// W+(即 R 的 V)/p/95%CI(Hodges-Lehmann 伪中位数)/效应量(rank-biserial)
+// 由 insyra PairedWilcoxon 计算，与 R wilcox.test(paired=TRUE) 一致。
 func WilcoxonSignedRank(x, y []float64) (Result, error) {
 	if len(x) != len(y) {
 		return Result{}, ErrLengthMismatch
@@ -133,38 +251,18 @@ func WilcoxonSignedRank(x, y []float64) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	es := 0.0
-	if len(r.EffectSizes) > 0 {
-		es = r.EffectSizes[0].Value
+	sm := map[string]float64{"n_effective": float64(r.NEffective)}
+	if !math.IsNaN(r.Z) {
+		sm["z"] = r.Z
 	}
 	return Result{
-		Test:       "Wilcoxon signed-rank test",
-		Statistic:  r.Statistic,
-		P:          r.PValue,
-		EffectSize: es,
-		Note:       "配对 Wilcoxon 符号秩检验；统计量/p 由 insyra PairedWilcoxon 计算（与 R wilcox.test(paired=TRUE) 一致），效应量 rank-biserial 为算源透传。",
+		Test:        "Wilcoxon signed-rank test",
+		Statistic:   r.Statistic,
+		P:           r.PValue,
+		EffectSize:  firstES(r.EffectSizes),
+		CI:          r.CI,
+		EffectSizes: mapES(r.EffectSizes),
+		Stats:       sm,
+		Note:        "配对 Wilcoxon 符号秩检验；W+/p/95%CI(Hodges-Lehmann 伪中位数)/效应量由 insyra PairedWilcoxon 计算（与 R wilcox.test(paired=TRUE) 一致）。",
 	}, nil
-}
-
-// mapMoremathErr 将 go-moremath 错误映射为本包公共错误（CLI 层按错误类型映射退出码）。
-func mapMoremathErr(err error) error {
-	switch err {
-	case moremath.ErrSampleSize:
-		return ErrTooSmall
-	case moremath.ErrZeroVariance:
-		return ErrZeroVariance
-	case moremath.ErrMismatchedSamples:
-		return ErrLengthMismatch
-	default:
-		return err
-	}
-}
-
-// toInsyraList 将 []float64 转成 insyra IDataList（insyra 唯一输入形态）。
-func toInsyraList(x []float64) insyra.IDataList {
-	vals := make([]any, len(x))
-	for i, v := range x {
-		vals[i] = v
-	}
-	return insyra.NewDataList(vals...)
 }

@@ -70,9 +70,22 @@ func TestVersionFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"gostats ", "gonum", "go-moremath", "montanaflynn", "insyra", "fisherexact"} {
+	for _, want := range []string{"gostats ", "gonum", "insyra", "fisherexact"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("version 输出缺 %q：\n%s", want, out)
+		}
+	}
+}
+
+func TestHelpDocumentsInputContract(t *testing.T) {
+	// AI 消费者靠 --help 自解释协议：输入形态与各检验要求必须完整可见。
+	out, err := runCLI(t, "", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"宽格式", "长格式", "列联表", "columns", "groups", "等长", "2×2", "n≥4", "退出码"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--help 缺输入要求说明 %q", want)
 		}
 	}
 }
@@ -208,5 +221,66 @@ func TestMWUFallbackFromStdin(t *testing.T) {
 	}
 	if r.Test != "Mann-Whitney U test" {
 		t.Errorf("Test = %q, want Mann-Whitney U test（自动降级）", r.Test)
+	}
+}
+
+func TestReportFlagMD(t *testing.T) {
+	// --report md：输出 Markdown 论文报告，不再输出 JSON。
+	in := `{"columns":[[6.2,6.6,7.1,7.4,7.6,7.9,8,8.3,8.4,8.5,8.6,8.8,8.8,9.1,9.2,9.4,9.4,9.7,9.9,10.2,10.4,10.8,11.3,11.9],[8.1,8.8,9,9.5,9.5,9.8,9.9,10.3,10.4,10.6,10.7,10.9,10.9,11.1,11.4,12]]}`
+	out, err := runCLI(t, in, "--report", "md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "## Student's t-test") {
+		t.Errorf("--report md 输出异常：\n%s", out)
+	}
+	if strings.HasPrefix(strings.TrimSpace(out), "{") {
+		t.Error("--report md 不应输出 JSON")
+	}
+}
+
+func TestReportFlagCSV(t *testing.T) {
+	// --report csv：列联表 → χ² → CSV 结果表。
+	in := `{"columns":[[30,10],[20,20]]}`
+	out, err := runCLI(t, in, "--test", "chi2", "--report", "csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Chi-square test of independence,5.333,1,0.021,0.258,,") {
+		t.Errorf("--report csv 输出异常：\n%s", out)
+	}
+}
+
+func TestReportFlagUnknown(t *testing.T) {
+	_, err := runCLI(t, "", "--report", "pdf")
+	if err == nil {
+		t.Fatal("未知报告格式应报错")
+	}
+	if exitCode(err) != exitInput {
+		t.Errorf("exitCode = %d, want %d", exitCode(err), exitInput)
+	}
+}
+
+func TestLillieforsRejectsMultiColumn(t *testing.T) {
+	// 正态性只测单一样本：多列时不再静默取第一列，明确报输入错误（退出码 2）。
+	in := `{"columns":[[1,2,3,4,5],[6,7,8,9,10]]}`
+	_, err := runCLI(t, in, "--test", "lilliefors")
+	if err == nil {
+		t.Fatal("多列输入 lilliefors 应报错")
+	}
+	if exitCode(err) != exitInput {
+		t.Errorf("exitCode = %d, want %d", exitCode(err), exitInput)
+	}
+}
+
+func TestCorrelationZeroVarianceExitCode(t *testing.T) {
+	// 常数列：不再是 JSON 序列化失败的"内部错误"，而是明确的输入错误（退出码 2）。
+	in := `{"columns":[[1,1,1],[2,2,2]]}`
+	_, err := runCLI(t, in, "--test", "pearson")
+	if err == nil {
+		t.Fatal("常数列相关应报错")
+	}
+	if exitCode(err) != exitInput {
+		t.Errorf("exitCode = %d, want %d（方差为零属输入错误，而非内部错误）", exitCode(err), exitInput)
 	}
 }

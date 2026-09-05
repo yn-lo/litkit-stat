@@ -25,3 +25,6 @@ Rplots.pdf
 *.swp
 .DS_Store
 Thumbs.db
+
+
+testdata/

@@ -1,6 +1,10 @@
 package stats
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 // 正态性检验教科书已知数据。
 // Lilliefors：正态样本 PASS / 对数正态 FAIL（降级路径已在 analyze_test 断言）。
@@ -33,10 +37,15 @@ func TestLillieforsSkewedSampleFails(t *testing.T) {
 }
 
 func TestLillieforsErrors(t *testing.T) {
-	if _, err := Lilliefors([]float64{1, 2}); err != ErrTooSmall {
+	// n<4：ErrTooSmall，且提示应说明 Lilliefors 的具体要求（4 个观测）。
+	_, err := Lilliefors([]float64{1, 2})
+	if !errors.Is(err, ErrTooSmall) {
 		t.Errorf("n=2 应报 ErrTooSmall，got %v", err)
 	}
-	if _, err := Lilliefors([]float64{1, 1, 1, 1}); err != ErrZeroVariance {
+	if !strings.Contains(err.Error(), "4 个观测") {
+		t.Errorf("错误信息应提示 Lilliefors 需 4 个观测，got %q", err)
+	}
+	if _, err := Lilliefors([]float64{1, 1, 1, 1}); !errors.Is(err, ErrZeroVariance) {
 		t.Errorf("零方差应报 ErrZeroVariance，got %v", err)
 	}
 }

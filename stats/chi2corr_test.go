@@ -1,6 +1,9 @@
 package stats
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // 分类检验与相关教科书已知数据。
 // 卡方：R chisq.test 文档例（1977-78 吸烟调查）；Fisher：R fisher.test
@@ -137,5 +140,24 @@ func TestKendall(t *testing.T) {
 	}
 	if !almostEq(r2.Statistic, 1, 1e-9) {
 		t.Errorf("Statistic = %v, want 1", r2.Statistic)
+	}
+}
+
+func TestCorrelationZeroVariance(t *testing.T) {
+	// 常数列：上游返回 NaN（JSON 无法序列化），必须转为明确的 ErrZeroVariance。
+	cases := []struct {
+		name string
+		fn   func(x, y []float64) (Result, error)
+	}{
+		{"Pearson", Pearson},
+		{"Spearman", Spearman},
+		{"Kendall", Kendall},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := c.fn([]float64{1, 1, 1}, []float64{2, 2, 2}); !errors.Is(err, ErrZeroVariance) {
+				t.Errorf("常数列应报 ErrZeroVariance，got %v", err)
+			}
+		})
 	}
 }

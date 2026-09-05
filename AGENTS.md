@@ -6,7 +6,7 @@
 
 Go 1.26 统计检验库，覆盖护理与临床医学科研全场景。核心契约是给 AI 的**结构化结果**（`Result` JSON 必出）；报告/图表为未来可选导出。双产物：`stats/` 纯计算库（进程内 import）+ `cmd/gostats/` CLI（JSON stdin/stdout，供非 Go 工具与 AI agent）。litkit 是首个消费者，`replace` 直连。
 
-技术栈：cobra / 五库算源（gonum · go-moremath · montanaflynn · insyra · fisherexact）/ R oracle 对拍（二期）。
+技术栈：cobra / 算源库（gonum · insyra · fisherexact；go-moremath 与 montanaflynn 的职能已并入 insyra，不再直接引用）/ R oracle 对拍（二期）。
 
 ## 知识导航
 
@@ -29,12 +29,12 @@ bash .harness/constraints/gate.sh  # Linux/macOS
 
 ## 硬性规则
 
-- **统计正确性红线**：p 值/自由度一律由上游五库计算，**禁止手写统计近似公式**。
+- **统计正确性红线**：p 值/自由度一律由上游算源库计算，**禁止手写统计近似公式**。
 - **关键功能 TDD 先行**：检验封装与 `Analyze` 决策链先写测试（教科书已知数据），再写实现。
-- **insyra 本期启用**：Wilcoxon 符号秩 / 单因素 ANOVA / Kruskal-Wallis，验证 = 教科书已知数据双源核对（教材 + SPSS/R 发表输出）+ 边界用例（含结 / 不均衡 n），未过验证的函数不暴露；双因素 / 重复测量 / Friedman 与大规模 oracle 对拍留二期。
+- **insyra 本期启用**：t 系 / Mann-Whitney U / Wilcoxon 符号秩 / 单因素 ANOVA / Kruskal-Wallis / 三种相关，验证 = 教科书已知数据双源核对（教材 + SPSS/R 发表输出）+ 边界用例（含结 / 不均衡 n / 全结退化），未过验证的函数不暴露；双因素 / 重复测量 / Friedman 与大规模 oracle 对拍留二期。
 - **`Result` 字段只增不改名、不删**：litkit / CLI / AI 的唯一稳定契约。
-- **算源输出不淹没**：上游库返回的统计量、效应量等尽量透传保留；“字段最小化”指不造冗余，不是丢弃下游未来可能消费的值。
-- **stats 纯计算**：禁止网络 / I/O / 文件系统依赖（只准 math 系 + 算源五库）；I/O 只在 `cmd/gostats`。
+- **算源输出不淹没**：上游库返回的统计量（SS/MS/秩和/均值…）、效应量（Cohen's d/η²/ε²/Cramer's V/OR…）、95%CI 一律透传保留；“字段最小化”指不造冗余，不是丢弃下游未来可能消费的值。
+- **stats 纯计算**：禁止网络 / I/O / 文件系统依赖（只准 math 系 + 算源库）；I/O 只在 `cmd/gostats`。
 - **禁止 cgo 嵌 R**：R 引擎（二期）只走子进程 + JSON 协议。
 - **AI-first 零冗余**：CLI 返回文本与结果一律精炼，避免挤占 AI 上下文——只出结构化 JSON，无寒暄/过程/总结；报告/图表按旗标显式触发（本期未实现）。
 - **假设校验失败自动降级**：正态不成立 → 自动落非参数，降级原因写入结果。

@@ -10,14 +10,24 @@ import "errors"
 
 // Result 是全部统计检验的结构化结果契约（api.md 固定字段）。
 // 字段只增不改名、不删，是所有消费者（litkit / CLI / AI）的唯一稳定边界。
+// 算源透传原则（AGENTS.md）：上游返回的统计量/效应量/CI 尽量保留，不造冗余、不丢弃。
 type Result struct {
-	Test       string            // 最终选定的检验名（如 "Welch t-test"）
-	Statistic  float64           // 检验统计量
-	DoF        float64           // 自由度（不适用时为 0）
-	P          float64           // p 值
-	EffectSize float64           // 效应量（可得项；不适用时为 0）
-	Checks     []AssumptionCheck // 每项假设校验的 PASS/FAIL + 白话补救
-	Note       string            // 给 AI/人类的白话流程说明（含算源归属）
+	Test        string             // 最终选定的检验名（如 "Welch t-test"）
+	Statistic   float64            // 检验统计量
+	DoF         float64            // 自由度（不适用时为 0）
+	P           float64            // p 值
+	EffectSize  float64            // 主效应量（可得项；不适用时为 0）
+	CI          *[2]float64        // 95% 置信区间 [lower, upper]（可得项；nil = 不适用）
+	EffectSizes []EffectSizeEntry  // 命名效应量列表（算源透传：cohen_d/rank_biserial/eta_squared/epsilon_squared/cramers_v/odds_ratio…）
+	Stats       map[string]float64 // 检验特有统计量（算源透传：u1/u2/z/mean/mean2/ss/df/ms/n_total…）
+	Checks      []AssumptionCheck  // 每项假设校验的 PASS/FAIL + 白话补救
+	Note        string             // 给 AI/人类的白话流程说明（含算源归属）
+}
+
+// EffectSizeEntry 单个命名效应量（Type 为 snake_case 符号名，Value 为数值）。
+type EffectSizeEntry struct {
+	Type  string
+	Value float64
 }
 
 // AssumptionCheck 是单条假设校验结果。
@@ -37,3 +47,6 @@ var (
 	ErrTableShape     = errors.New("列联表形状不合法")
 	ErrZeroVariance   = errors.New("样本方差为零，检验不可计算")
 )
+
+// Stats map 的常用键名（多处共用，抽常量避免魔法字符串重复）。
+const keyNTotal = "n_total"

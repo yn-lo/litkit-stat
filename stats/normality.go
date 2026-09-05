@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"fmt"
 	"math"
 	"sort"
 
@@ -18,7 +19,7 @@ import (
 func Lilliefors(x []float64) (Result, error) {
 	n := len(x)
 	if n < 4 {
-		return Result{}, ErrTooSmall
+		return Result{}, fmt.Errorf("%w：Lilliefors 正态性检验至少需要 4 个观测", ErrTooSmall)
 	}
 	mean := stat.Mean(x, nil)
 	sd := stat.StdDev(x, nil)
