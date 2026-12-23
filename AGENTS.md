@@ -22,7 +22,7 @@
 - 拒绝无声明的缺失值、非法计数、歧义输入及静默截断。成功结果必须可编码为有限 JSON，不得用 0 填充不可计算的指标。报告和 JSON 使用相同判定。
 - Result 字段只增不改名、不删，保留统计量、组统计、效应量及有效 CI。Table、Plot 使用独立契约。指标可选可组合，图表引用同批结果，全精度计算、末端舍入。禁止解析 Note 取数或由 AI 生成统计值。
 - stats 纯计算，禁止网络、I/O、文件系统或进程依赖。数据读写只在 cmd/gostats；R 引擎只走子进程和 JSON，禁止 cgo 嵌 R。
-- CLI 默认单一结构化 JSON，无过程文本。单检验 md/csv 和配置模式 html/docx/svg/png 均显式请求，失败输出错误 JSON 和语义退出码。
+- CLI 默认单一结构化 JSON，无过程文本。单检验 md/csv 和配置模式 html/docx/paper/svg/png 均显式请求，失败输出错误 JSON 和语义退出码。
 - 禁止 force push 主分支；代码中严禁 emoji。
 
 # Ponytail, lazy senior dev mode

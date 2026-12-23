@@ -5,19 +5,29 @@ import (
 	"bytes"
 	"fmt"
 	"html"
+	"image/png"
+	"math"
 	"strings"
 )
 
 // HTML 输出可直接复制的三线表。样式内联，以便粘贴进富文本编辑器。
 func (t Table) HTML() []byte {
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html><head><meta charset="utf-8"><title>` + html.EscapeString(t.Title) + `</title></head><body style="margin:2rem auto;padding:0 1em;max-width:70em;color:#172333;font:11pt/1.55 'Times New Roman','SimSun',serif">`)
+	fontSize, padding := "11pt", "5pt 7pt"
+	if t.Compact {
+		fontSize, padding = "9pt", "3pt 4pt"
+	}
+	b.WriteString(`<!doctype html><html><head><meta charset="utf-8"><title>` + html.EscapeString(t.Title) + `</title></head><body style="margin:2rem auto;padding:0 1em;max-width:70em;color:#172333;font:` + fontSize + `/1.55 'Times New Roman','SimSun',serif">`)
 	b.WriteString(`<table style="width:100%;border-collapse:collapse;border-top:1.5pt solid;border-bottom:1.5pt solid;font:inherit"><caption style="font-weight:bold;margin-bottom:10pt">` + html.EscapeString(t.Title) + `</caption><thead>`)
 	for _, r := range t.grid() {
 		if r.bodyStart {
 			b.WriteString("</thead><tbody>")
 		}
-		b.WriteString("<tr>")
+		style := "break-inside:avoid"
+		if r.keep {
+			style += ";break-after:avoid"
+		}
+		b.WriteString(`<tr style="` + style + `">`)
 		for _, cell := range r.cells {
 			tag, align := "td", "right"
 			if r.heading {
@@ -27,7 +37,7 @@ func (t Table) HTML() []byte {
 			if cell.first {
 				align = "left"
 			}
-			style := "padding:5pt 7pt;text-align:" + align
+			style := "padding:" + padding + ";text-align:" + align
 			if cell.indent {
 				style += ";padding-left:21pt"
 			}
@@ -53,8 +63,8 @@ type gridCell struct {
 }
 
 type gridRow struct {
-	cells                    []gridCell
-	heading, rule, bodyStart bool
+	cells                          []gridCell
+	heading, rule, bodyStart, keep bool
 }
 
 func (t Table) grid() []gridRow {
@@ -78,7 +88,7 @@ func (t Table) grid() []gridRow {
 	}
 	rows = append(rows, head)
 	for i, r := range t.Rows {
-		row := gridRow{bodyStart: i == 0, cells: []gridCell{{text: r.Label, span: 1, first: true, indent: r.Detail}}}
+		row := gridRow{keep: !r.Detail && i+1 < len(t.Rows) && t.Rows[i+1].Detail, bodyStart: i == 0, cells: []gridCell{{text: r.Label, span: 1, first: true, indent: r.Detail}}}
 		for _, value := range r.Cells {
 			row.cells = append(row.cells, gridCell{text: value, span: 1})
 		}
@@ -89,9 +99,18 @@ func (t Table) grid() []gridRow {
 
 const wordNS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
-func paragraph(text, align string, bold, indent bool, size int) string {
+func (t Table) paragraph(text, align string, bold, indent, keep bool, size int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `<w:p><w:pPr><w:spacing w:before="55" w:after="55"/>`)
+	b.WriteString("<w:p><w:pPr>")
+	if keep {
+		b.WriteString("<w:keepNext/>")
+	}
+	spacing := 55
+	if t.Compact {
+		spacing = 24
+		size -= 2
+	}
+	fmt.Fprintf(&b, `<w:spacing w:before="%d" w:after="%d"/>`, spacing, spacing)
 	if indent {
 		b.WriteString(`<w:ind w:left="300"/>`)
 	}
@@ -103,15 +122,19 @@ func paragraph(text, align string, bold, indent bool, size int) string {
 	return b.String()
 }
 
-func (t Table) document() string {
+func (t Table) page() (int, int) {
+	if len(t.Headers) > 6 {
+		return 16838, 11906
+	}
+	return 11906, 16838
+}
+
+func (t Table) document(drawing string) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="` + wordNS + `"><w:body>`)
-	b.WriteString(paragraph(t.Title, "center", true, false, 24))
+	b.WriteString(t.paragraph(t.Title, "center", true, false, true, 24))
 	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="12"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="12"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders></w:tblPr><w:tblGrid>`)
-	width, height := 11906, 16838
-	if len(t.Headers) > 6 {
-		width, height = height, width
-	}
+	width, height := t.page()
 	for range t.Headers {
 		fmt.Fprintf(&b, `<w:gridCol w:w="%d"/>`, (width-2400)/len(t.Headers))
 	}
@@ -138,15 +161,16 @@ func (t Table) document() string {
 			if c.first {
 				align = "left"
 			}
-			b.WriteString(paragraph(c.text, align, r.heading, c.indent, 20))
+			b.WriteString(t.paragraph(c.text, align, r.heading, c.indent, r.keep, 20))
 			b.WriteString("</w:tc>")
 		}
 		b.WriteString("</w:tr>")
 	}
 	b.WriteString("</w:tbl>")
 	for _, note := range t.Notes {
-		b.WriteString(paragraph(note, "left", false, false, 18))
+		b.WriteString(t.paragraph(note, "left", false, false, false, 18))
 	}
+	b.WriteString(drawing)
 	orientation := "portrait"
 	if width > height {
 		orientation = "landscape"
@@ -157,12 +181,54 @@ func (t Table) document() string {
 
 // DOCX 使用原生 Word 表格，合并列标题，重复表头，保留可编辑文本。
 func (t Table) DOCX() ([]byte, error) {
+	return t.pack("", nil)
+}
+
+// DOCXWithPNG 将图片按指定毫米尺寸置于表注之后，超出版心则拒绝缩放。
+func (t Table) DOCXWithPNG(data []byte, width, height float64, alt string) ([]byte, error) {
+	w, h := t.page()
+	if !(width > 0 && height > 0 && width <= float64(w-2400)*25.4/1440 && height <= float64(h-2600)*25.4/1440) {
+		return nil, fmt.Errorf("图形超出 Word 版心，请缩小图幅")
+	}
+	if _, err := png.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return nil, err
+	}
+	cx, cy := int(math.Round(width*36000)), int(math.Round(height*36000))
+	drawing := fmt.Sprintf(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>
+ <wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+ <wp:extent cx="%d" cy="%d"/><wp:docPr id="1" name="Figure" descr="%s"/>
+ <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>
+ <pic:nvPicPr><pic:cNvPr id="0" name="figure.png"/><pic:cNvPicPr/></pic:nvPicPr>
+ <pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+ <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
+ </pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`, cx, cy, html.EscapeString(alt), cx, cy)
+	return t.pack(drawing, data)
+}
+
+func (t Table) pack(drawing string, data []byte) ([]byte, error) {
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
+	if drawing != "" {
+		rel, err := z.Create("word/_rels/document.xml.rels")
+		if err != nil {
+			return nil, err
+		}
+		if _, err = rel.Write([]byte(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/figure.png"/></Relationships>`)); err != nil {
+			return nil, err
+		}
+		f, err := z.Create("word/media/figure.png")
+		if err != nil {
+			return nil, err
+		}
+		if _, err = f.Write(data); err != nil {
+			return nil, err
+		}
+	}
+
 	for _, part := range []struct{ name, body string }{
-		{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
+		{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
 		{"_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
-		{"word/document.xml", t.document()},
+		{"word/document.xml", t.document(drawing)},
 	} {
 		f, err := z.Create(part.name)
 		if err != nil {

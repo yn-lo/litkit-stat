@@ -26,7 +26,7 @@ Import `github.com/yn-lo/gostats/stats` and check the error returned by `stats.A
 ./gostats --config examples/paired.json --data examples/paired.csv --report svg --out paired.svg
 ```
 
-Edit [baseline.json](examples/baseline.json) or [paired.json](examples/paired.json) to select variables, group order, decimal places and summary formats. HTML previews both outputs. DOCX contains the table. PNG supports `--font` for a local TTF, TTC or OTF with the needed glyphs. Use a new output path for each export. Omit `--report` to inspect JSON results.
+Edit [baseline.json](examples/baseline.json) or [paired.json](examples/paired.json) to select variables, group order, decimal places and summary formats. HTML previews both outputs. DOCX contains the table. Use `--report paper --out combined.docx` to embed the plot. Choose `style.preset` of `journal_compact` for dense tables. Use `--template baseline` to print an editable plan. PNG supports `--font` for a local TTF, TTC or OTF with the needed glyphs. Use a new output path for each export. Omit `--report` to inspect JSON results.
 
 ## Single-test inputs and analysis
 

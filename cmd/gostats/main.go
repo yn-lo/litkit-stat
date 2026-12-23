@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/yn-lo/gostats/examples"
 	"github.com/yn-lo/gostats/stats"
 )
 
@@ -39,20 +40,20 @@ var (
 
 func newRootCmd() *cobra.Command {
 	var (
-		dataPath              string
-		config, out, fontPath string
-		format                string
-		testName              string
-		engine                string
-		report                string
-		showVer               bool
+		dataPath                        string
+		config, out, fontPath, template string
+		format                          string
+		testName                        string
+		engine                          string
+		report                          string
+		showVer                         bool
 	)
 	cmd := &cobra.Command{
 		Use:   "gostats",
 		Short: "护理/临床科研统计检验 CLI（JSON stdin/stdout）",
 		Long: `gostats 护理/临床科研统计检验 CLI（JSON stdin/stdout，AI/工具可直接消费）。
 
-论文模式：--config 计划.json --data 带表头.csv --report json|html|docx|svg|png [--out 新文件]
+论文模式：--config 计划.json --data 带表头.csv --report json|html|docx|paper|svg|png [--out 新文件]
   不提供 --data 时从 stdin 读取 JSON 对象数组。配置模式不能混用 --test/--format。
 
 单检验输入（二选一）：
@@ -111,6 +112,17 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 			if engine != "go" {
 				return ErrEngineR
 			}
+			if template != "" {
+				if cmd.Flags().NFlag() != 1 {
+					return fmt.Errorf("%w：--template 独立使用", errBadInput)
+				}
+				b, err := examples.Templates.ReadFile(template + ".json")
+				if err != nil {
+					return fmt.Errorf("%w：未知模板", errBadInput)
+				}
+				_, err = cmd.OutOrStdout().Write(b)
+				return err
+			}
 			if config != "" {
 				if cmd.Flags().Changed("test") || cmd.Flags().Changed("format") {
 					return fmt.Errorf("%w：--config 不与 --test 或 --format 混用", errBadInput)
@@ -137,6 +149,7 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 			return renderResult(cmd.OutOrStdout(), report, res)
 		},
 	}
+	cmd.Flags().StringVar(&template, "template", "", "输出配置模板 JSON，如 baseline、paired")
 	cmd.Flags().StringVar(&fontPath, "font", "", "PNG 字体文件（TTF/OTF/TTC）")
 	cmd.Flags().StringVar(&config, "config", "", "统计表配置 JSON 文件")
 	cmd.Flags().StringVar(&out, "out", "", "配置模式输出文件，拒绝覆盖")
@@ -144,7 +157,7 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 	cmd.Flags().StringVar(&dataPath, "data", "", "数据文件路径（CSV）；缺省从 stdin 读 JSON")
 	cmd.Flags().StringVar(&testName, "test", "", "检验名（缺省 analyze，自动决策链）")
 	cmd.Flags().StringVar(&engine, "engine", "go", "引擎：go（默认，进程内）/ r（二期，子进程）")
-	cmd.Flags().StringVar(&report, "report", jsonReport, "输出格式：json（默认），单检验 md/csv，配置模式 html/docx/svg/png")
+	cmd.Flags().StringVar(&report, "report", jsonReport, "输出格式：json（默认），单检验 md/csv，配置模式 html/docx/paper/svg/png")
 	cmd.Flags().BoolVar(&showVer, "version", false, "输出 gostats 与上游算源版本")
 	return cmd
 }

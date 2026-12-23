@@ -27,6 +27,7 @@ type Style struct {
 
 // Table 的 Headers 包含首列标题，Rows 的首列保存在 Label。
 type Table struct {
+	Compact   bool     `json:"compact,omitempty"`
 	Title     string   `json:"title"`
 	Headers   []string `json:"headers"`
 	Rows      []Row    `json:"rows"`
@@ -45,6 +46,7 @@ type Row struct {
 }
 
 const (
+	compact    = "journal_compact"
 	colGroups  = "groups"
 	colOverall = "overall"
 	colP       = "p_value"
@@ -52,7 +54,7 @@ const (
 )
 
 func (s Style) validate() error {
-	if s.Preset != "" && s.Preset != "three_line" {
+	if s.Preset != "" && s.Preset != "three_line" && s.Preset != compact {
 		return fmt.Errorf("未知表格预设 %q", s.Preset)
 	}
 	if n := s.Decimals; n != nil && (*n < 0 || *n > 10) {
@@ -86,7 +88,7 @@ func Build(a dataset.Analysis, o Options) (Table, error) {
 			o.Columns = append(o.Columns, "statistic", colP)
 		}
 	}
-	t := Table{Title: o.Title, Headers: []string{s.Text("项目", "Variable")}, BandTitle: s.Text("分组", "Groups")}
+	t := Table{Compact: s.Preset == compact, Title: o.Title, Headers: []string{s.Text("项目", "Variable")}, BandTitle: s.Text("分组", "Groups")}
 	if t.Title == "" {
 		t.Title = s.Text("统计结果", "Statistical summary")
 	}

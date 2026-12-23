@@ -59,7 +59,7 @@ owner: gostats-core
 
 ## 论文模式
 
-`gostats --config plan.json --data study.csv --report html --out study.html`。完整配置及合成数据见 [baseline.json](../../../examples/baseline.json)、[baseline.csv](../../../examples/baseline.csv)、[paired.json](../../../examples/paired.json)、[paired.csv](../../../examples/paired.csv)。`--config` 与 `--test`、`--format` 互斥，未知配置项报错。
+`gostats --config plan.json --data study.csv --report html --out study.html`。独立调用 `gostats --template baseline` 或 `gostats --template paired` 输出可修改的 JSON 模板，供人或 AI 编辑。完整配置及合成数据见 [baseline.json](../../../examples/baseline.json)、[baseline.csv](../../../examples/baseline.csv)、[paired.json](../../../examples/paired.json)、[paired.csv](../../../examples/paired.csv)。`--config` 与 `--test`、`--format` 互斥，未知配置项报错。
 
 ```json
 {
@@ -88,7 +88,7 @@ owner: gostats-core
 ### 表格与统计图
 
 - `columns` 至少含 `groups`。省略时默认显示各组，有检验时另加 `statistic`、`p_value`。可选 `overall`（独立分组）、`test`、`df`、`effect_size`（首个命名效应量）、`ci`。使用 `stat:mean1`、`effect:cohen_d` 等精确引用 `Stats` 的键或 `EffectSizes[].Type`。所有变量均无此命名指标时报错，个别行无结果用“—”，分类检验只出现在父行。
-- 三线表支持 `style.language` 为 `zh-CN`（默认）或 `en`，保留用户文字和算源检验名。表图共享 `p_decimals`（1–10，默认 3）和 `p_threshold`（默认 10 的负精度次方，可增大但须小于 1），先比较后舍入。
+- `style.preset` 可选 `three_line` 或小字号紧凑版 `journal_compact`。表头重复，分类标题跟随第一条明细。三线表支持 `style.language` 为 `zh-CN`（默认）或 `en`，保留用户文字和算源检验名。表图共享 `p_decimals`（1–10，默认 3）和 `p_threshold`（默认 10 的负精度次方，可增大但须小于 1），先比较后舍入。
 - `plot` 可选，每份配置一张图。`y` 引用变量字段，`title` 指定图题。分组配对数据用 `arm` 定位某一组。`result_id` 可选，须匹配该变量的检验 ID（一般为字段名，分组配对用 `字段:组名`）。散点、直方、分类柱图不接受比较标注。
 - `boxplot` 须线到最小值和最大值，`show_points` 叠加原始点。`paired` 连接同一受试者，相同分值的点横向错开。`line` 与 `errorbar` 显示均值 ± 样本 SD，独立组折线须给出 `group_order`。`scatter` 的 `x` 为另一连续变量，按同一行取完整观测，最多四组。`bar` 通过 `level` 选择一个分类的百分比。`histogram` 默认总体，可指定 `arm`，`bins` 为 1–100，默认 10。
 - `preset` 为 `color`（默认）或 `journal_bw`。`width_mm`、`height_mm` 默认 150 × 96 mm，宽 70–400、高 60–400。`dpi` 默认 300，可设 72–1200，PNG 上限 3200 万像素。PNG 可用 `--font` 读取 TTF、TTC 或 OTF，Windows 尝试微软雅黑，否则回退 Go Regular，缺字报错。
@@ -97,4 +97,4 @@ owner: gostats-core
 
 `--report json` 默认输出 `analysis`（plan、groups、measures）、`table` 和可选的 `plot` 配置。`table.rows[].source` 指向 `analysis.measures[].id`。每项含序列 `series[].raw`、可选总体、分类层级与原始 `result`。JSON 不包含逐行观测和受试者 ID 值。点图、配对图和小样本仍可能反映个人观测，分享前请确认脱敏。
 
-`html` 提供表格及可选内嵌 SVG，`docx` 只含可编辑表格，`svg`、`png` 只输出图。`--out` 仅创建新文件，未指定时写 stdout，二进制输出推荐直接写文件。Go 调用方通过 `dataset.Analyze` 获得内存结果后，分别调用 `table.Build` 和 `plot.Build`。绘图所需的原始观测只在内存保留，不能通过 JSON 还原。用 `--version` 另存算源版本。
+`html` 提供表格及可选内嵌 SVG，`docx` 只含可编辑表格，`paper` 需要 plot 并在同一 DOCX 内嵌 PNG（可用 --font），超出版心会报错，`svg`、`png` 只输出图。`--out` 仅创建新文件，未指定时写 stdout，二进制输出推荐直接写文件。Go 调用方通过 `dataset.Analyze` 获得内存结果后，分别调用 `table.Build` 和 `plot.Build`。绘图所需的原始观测只在内存保留，不能通过 JSON 还原。用 `--version` 另存算源版本。

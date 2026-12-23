@@ -470,3 +470,6 @@ func (p *Plot) pairs(m dataset.Measure, x func(int) float64, y func(float64) flo
 		}
 	}
 }
+
+// Specification 返回应用默认尺寸及标题后的实际绘图配置。
+func (p Plot) Specification() Spec { return p.spec }

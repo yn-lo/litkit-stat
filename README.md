@@ -29,7 +29,7 @@ go build -o gostats.exe ./cmd/gostats
 ./gostats.exe --config examples/paired.json --data examples/paired.csv --report png --out paired.png
 ```
 
-HTML 可同时预览图表。DOCX 内为可编辑的表格，图可另行插入。`--out` 只创建新文件。中文 PNG 在 Windows 上优先使用微软雅黑，其他环境请通过 `--font` 指定含中文字形的字体。省略 `--report` 可检查原值、检验结果与表格显示值。[配置字段与指标](.harness/specs/reference/api.md#论文模式)
+用 `./gostats.exe --template baseline` 获取离线 JSON 模板。`--report paper --out combined.docx` 可直接合并表图，需配置 plot。`style.preset` 可选紧凑期刊样式 `journal_compact`。HTML 可同时预览图表。DOCX 内为可编辑的表格，图可另行插入。`--out` 只创建新文件。中文 PNG 在 Windows 上优先使用微软雅黑，其他环境请通过 `--font` 指定含中文字形的字体。省略 `--report` 可检查原值、检验结果与表格显示值。[配置字段与指标](.harness/specs/reference/api.md#论文模式)
 
 ## 单检验输入与输出
 

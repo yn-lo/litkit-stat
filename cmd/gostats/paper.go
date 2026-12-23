@@ -17,6 +17,9 @@ import (
 	"github.com/yn-lo/gostats/table"
 )
 
+const pngFormat = "png"
+const combined = "paper"
+
 type request struct {
 	study.Plan
 	table.Options
@@ -114,8 +117,8 @@ func (r request) render(a study.Analysis, format, fontPath string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	if fontPath != "" && format != "png" {
-		return nil, fmt.Errorf("--font 只用于 PNG")
+	if fontPath != "" && format != pngFormat && format != combined {
+		return nil, fmt.Errorf("--font 只用于 PNG 或合并 Word")
 	}
 	var figure plot.Plot
 	if r.Plot != nil {
@@ -124,7 +127,7 @@ func (r request) render(a study.Analysis, format, fontPath string) ([]byte, erro
 		if err != nil {
 			return nil, err
 		}
-	} else if format == "svg" || format == "png" {
+	} else if format == combined || format == "svg" || format == pngFormat {
 		return nil, fmt.Errorf("配置缺少 plot")
 	}
 	return r.export(a, tab, figure, format, fontPath)
@@ -148,7 +151,7 @@ func (r request) export(a study.Analysis, tab table.Table, figure plot.Plot, for
 		return tab.DOCX()
 	case "svg":
 		return figure.SVG(), nil
-	case "png":
+	case pngFormat, combined:
 		var data []byte
 		var err error
 		if fontPath != "" {
@@ -159,9 +162,14 @@ func (r request) export(a study.Analysis, tab table.Table, figure plot.Plot, for
 		if err != nil {
 			return nil, err
 		}
-		return figure.PNG(data)
+		img, err := figure.PNG(data)
+		if err != nil || format == pngFormat {
+			return img, err
+		}
+		spec := figure.Specification()
+		return tab.DOCXWithPNG(img, spec.WidthMM, spec.HeightMM, spec.Title)
 	default:
-		return nil, fmt.Errorf("配置模式支持 json、html、docx、svg、png")
+		return nil, fmt.Errorf("配置模式支持 json、html、docx、paper、svg、png")
 	}
 }
 
