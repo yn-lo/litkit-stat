@@ -35,10 +35,10 @@ func TestNotationTTest(t *testing.T) {
 }
 
 func TestNotationANOVA(t *testing.T) {
-	// 组内 df 不在 Result 字段，须从 Note（自有文案 F(d1, d2)=…）取出。
+	// 说明文字不影响结构化自由度。
 	r := stats.Result{
 		Test: "One-way ANOVA", Statistic: 4.8461, DoF: 2, P: 0.0159, EffectSize: 0.2641,
-		Note: "单因素方差分析；F(2, 27)=4.8461，p/eta² 由 insyra OneWayANOVA 计算。",
+		Stats: map[string]float64{"df_within": 27},
 	}
 	if got, want := notation(r), "F(2, 27) = 4.846, p = 0.016, η² = 0.264"; got != want {
 		t.Errorf("notation = %q, want %q", got, want)

@@ -68,7 +68,7 @@ func isCorrelation(test string) bool {
 
 // notation 生成论文惯用的检验表述行，如 "t(38) = -3.093, p = 0.004"。
 func notation(r stats.Result) string {
-	p := fmt.Sprintf("p = %s", formatP(r.P))
+	p := pExpression(r.P)
 	stat := formatStat(r.Statistic)
 	var s string
 	switch r.Test {
@@ -92,6 +92,8 @@ func notation(r stats.Result) string {
 		s = fmt.Sprintf("ρ = %s, %s", stat, p)
 	case "Kendall tau-b correlation":
 		s = fmt.Sprintf("τb = %s, %s", stat, p)
+	case "Shapiro-Wilk normality":
+		s = fmt.Sprintf("W = %s, %s", stat, p)
 	case "Lilliefors normality", "Two-sample Kolmogorov-Smirnov":
 		s = fmt.Sprintf("D = %s, %s", stat, p)
 	default:
@@ -100,7 +102,7 @@ func notation(r stats.Result) string {
 	if r.CI != nil {
 		s += fmt.Sprintf(", 95%%CI %s", formatCI(r.CI))
 	}
-	if r.EffectSize != 0 && !isCorrelation(r.Test) {
+	if hasEffect(r) && !isCorrelation(r.Test) {
 		s += ", " + effectSizeText(r.Test, r.EffectSize)
 	}
 	return s
@@ -122,34 +124,41 @@ func effectSizeText(test string, es float64) string {
 	}
 }
 
-// anovaDoF 单因素 ANOVA 需要 (组间df, 组内df) 两个自由度；组内 df 不在 Result
-// 字段，从自有 Note 文案（F(%d, %d)=…）取，失败则退回单个 DoF。
+func pExpression(p float64) string {
+	v := formatP(p)
+	if strings.HasPrefix(v, "<") {
+		return "p < " + v[1:]
+	}
+	return "p = " + v
+}
+
+func hasEffect(r stats.Result) bool { return len(r.EffectSizes) > 0 || r.EffectSize != 0 }
+
 func anovaDoF(r stats.Result) string {
-	if d1, d2, ok := parseANOVADoFs(r.Note); ok {
-		return fmt.Sprintf("%d, %d", d1, d2)
+	if within, ok := r.Stats["df_within"]; ok {
+		return formatDoF(r.DoF) + ", " + formatDoF(within)
 	}
 	return formatDoF(r.DoF)
 }
 
-// parseANOVADoFs 从 Note 提取 F(d1, d2) 两个自由度（stats 层自有文案格式）。
-func parseANOVADoFs(note string) (int, int, bool) {
-	i := strings.Index(note, "F(")
-	if i < 0 {
-		return 0, 0, false
+func reportFields(r stats.Result, missing string) (stat, df, es, ci string) {
+	stat, df, es, ci = formatStat(r.Statistic), missing, missing, missing
+	if r.Test == "Fisher's exact test" {
+		stat = missing
 	}
-	rest := note[i+2:]
-	j := strings.Index(rest, ",")
-	if j < 0 {
-		return 0, 0, false
+	if r.DoF != 0 {
+		df = formatDoF(r.DoF)
 	}
-	d1, err1 := strconv.Atoi(strings.TrimSpace(rest[:j]))
-	rest = rest[j+1:]
-	k := strings.Index(rest, ")")
-	if k < 0 {
-		return 0, 0, false
+	if r.Test == "One-way ANOVA" {
+		df = anovaDoF(r)
 	}
-	d2, err2 := strconv.Atoi(strings.TrimSpace(rest[:k]))
-	return d1, d2, err1 == nil && err2 == nil
+	if hasEffect(r) {
+		es = formatStat(r.EffectSize)
+	}
+	if r.CI != nil {
+		ci = formatCI(r.CI)
+	}
+	return
 }
 
 // renderMD 生成论文可复制的 Markdown 报告（无 emoji，可直接进 Word/LaTeX）。
@@ -159,17 +168,10 @@ func renderMD(r stats.Result) string {
 	fmt.Fprintf(&b, "%s\n\n", r.Note)
 	fmt.Fprintf(&b, "**%s**\n\n", notation(r))
 
-	es := "—"
-	if r.EffectSize != 0 {
-		es = formatStat(r.EffectSize)
-	}
-	ci := "—"
-	if r.CI != nil {
-		ci = formatCI(r.CI)
-	}
+	stat, df, es, ci := reportFields(r, "—")
 	b.WriteString("| 统计量 | 自由度 | p 值 | 效应量 | 95% CI |\n")
 	b.WriteString("| --- | ---: | ---: | ---: | ---: |\n")
-	fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", formatStat(r.Statistic), formatDoF(r.DoF), formatP(r.P), es, ci)
+	fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", stat, df, formatP(r.P), es, ci)
 
 	if len(r.Checks) > 0 {
 		b.WriteString("\n假设校验：\n")
@@ -178,7 +180,7 @@ func renderMD(r stats.Result) string {
 			if c.Pass {
 				mark = "通过"
 			}
-			fmt.Fprintf(&b, "- %s（p = %s）：%s\n", c.Name, formatP(c.PValue), mark)
+			fmt.Fprintf(&b, "- %s（%s）：%s\n", c.Name, pExpression(c.PValue), mark)
 			if c.Tell != "" && !c.Pass {
 				fmt.Fprintf(&b, "  - 建议：%s\n", c.Tell)
 			}
@@ -191,17 +193,14 @@ func renderMD(r stats.Result) string {
 // renderCSV 生成统计结果表（CSV，Excel 可直接打开）。
 func renderCSV(w io.Writer, r stats.Result) error {
 	cw := csv.NewWriter(w)
-	defer cw.Flush()
+
 	if err := cw.Write([]string{"检验", "统计量", "自由度", "p 值", "效应量", "95% CI", "说明"}); err != nil {
 		return err
 	}
-	es := ""
-	if r.EffectSize != 0 {
-		es = formatStat(r.EffectSize)
+	stat, df, es, ci := reportFields(r, "")
+	if err := cw.Write([]string{r.Test, stat, df, formatP(r.P), es, ci, r.Note}); err != nil {
+		return err
 	}
-	ci := ""
-	if r.CI != nil {
-		ci = formatCI(r.CI)
-	}
-	return cw.Write([]string{r.Test, formatStat(r.Statistic), formatDoF(r.DoF), formatP(r.P), es, ci, r.Note})
+	cw.Flush()
+	return cw.Error()
 }

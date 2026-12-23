@@ -17,22 +17,28 @@ func OneWayANOVA(groups ...[]float64) (Result, error) {
 	if len(groups) < 2 {
 		return Result{}, ErrGroups
 	}
+	if err := checkSamples(groups...); err != nil {
+		return Result{}, err
+	}
 	lists := make([]insyra.IDataList, len(groups))
 	n := 0
 	for i, g := range groups {
-		if len(g) == 0 {
-			return Result{}, fmt.Errorf("%w：第 %d 组为空", ErrEmpty, i+1)
-		}
 		n += len(g)
 		lists[i] = toInsyraList(g)
+	}
+	if n <= len(groups) {
+		return Result{}, ErrTooSmall
 	}
 	r, err := insystats.OneWayANOVA(lists...)
 	if err != nil {
 		return Result{}, err
 	}
+	if r.Within.SumOfSquares == 0 {
+		return Result{}, ErrZeroVariance
+	}
 	ssb, dfb := r.Factor.SumOfSquares, float64(r.Factor.DF)
 	ssw, dfw := r.Within.SumOfSquares, float64(r.Within.DF)
-	return Result{
+	return checked(Result{
 		Test:       "One-way ANOVA",
 		Statistic:  r.Factor.F,
 		DoF:        dfb,
@@ -52,7 +58,7 @@ func OneWayANOVA(groups ...[]float64) (Result, error) {
 			keyNTotal:    float64(n),
 		},
 		Note: fmt.Sprintf("单因素方差分析；F(%d, %d)=%.4f，p/eta²/SS/MS 由 insyra OneWayANOVA 透传（R 已验证）。", int(dfb), int(dfw), r.Factor.F),
-	}, nil
+	})
 }
 
 // KruskalWallis 多组独立样本 Kruskal-Wallis H 检验（非参数版单因素 ANOVA）。
@@ -62,11 +68,11 @@ func KruskalWallis(groups ...[]float64) (Result, error) {
 	if len(groups) < 2 {
 		return Result{}, ErrGroups
 	}
+	if err := checkSamples(groups...); err != nil {
+		return Result{}, err
+	}
 	lists := make([]insyra.IDataList, len(groups))
 	for i, g := range groups {
-		if len(g) == 0 {
-			return Result{}, fmt.Errorf("%w：第 %d 组为空", ErrEmpty, i+1)
-		}
 		lists[i] = toInsyraList(g)
 	}
 	r, err := insystats.KruskalWallis(lists...)
@@ -85,7 +91,7 @@ func KruskalWallis(groups ...[]float64) (Result, error) {
 	for i, rs := range r.GroupRankSum {
 		sm[fmt.Sprintf("rank_sum_%d", i+1)] = rs
 	}
-	return Result{
+	return checked(Result{
 		Test:        "Kruskal-Wallis H test",
 		Statistic:   r.Statistic,
 		DoF:         df,
@@ -94,5 +100,5 @@ func KruskalWallis(groups ...[]float64) (Result, error) {
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       sm,
 		Note:        "Kruskal-Wallis H 检验（含结校正）；H/p/epsilon²/秩和 由 insyra KruskalWallis 透传（与 R kruskal.test 一致）。",
-	}, nil
+	})
 }

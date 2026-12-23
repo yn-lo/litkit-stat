@@ -26,5 +26,6 @@ Rplots.pdf
 .DS_Store
 Thumbs.db
 
-
-testdata/
+# 仅跟踪已确认的合成样例，避免误提交研究原始数据
+/testdata/*
+!/testdata/two_groups.csv

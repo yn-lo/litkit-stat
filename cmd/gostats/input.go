@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -19,7 +21,6 @@ import (
 // （groups，组名→样本）。两种形态互斥；两两都空视为输入错误。
 type dataset struct {
 	columns [][]float64          // 宽格式：每列一组数据（表头为列名）
-	names   []string             // 列名/组名（用于错误信息）
 	groups  map[string][]float64 // 长格式：组名→样本
 }
 
@@ -31,13 +32,16 @@ func readFile(path string) ([]byte, error) {
 }
 
 // loadData 读取输入：--data 给 CSV 文件，缺省从 stdin 读 JSON。
-func loadData(cmd *cobra.Command, path string) (*dataset, error) {
+func loadData(cmd *cobra.Command, path, format string) (*dataset, error) {
 	if path != "" {
 		b, err := readFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("%w：%v", errBadInput, err)
 		}
-		return parseCSV(string(b))
+		return parseCSV(string(b), format)
+	}
+	if format != "auto" {
+		return nil, fmt.Errorf("%w：--format 只适用于 CSV 文件", errBadInput)
 	}
 	raw, err := io.ReadAll(cmd.InOrStdin())
 	if err != nil {
@@ -46,108 +50,155 @@ func loadData(cmd *cobra.Command, path string) (*dataset, error) {
 	return parseJSON(raw)
 }
 
-// parseCSV 解析 CSV 数据。
-//
-// 格式约定：
-//   - 首行若含非数值单元格则视为表头（列名），否则首行即数据。
-//   - 宽格式（默认）：每列一组数据，全部单元格数值。用于两组比较/配对/相关，
-//     以及分类检验（列联表：每行一条记录，各列为各格计数）。
-//   - 长格式：两列，首列为组标签（非数值），第二列为数值。
-func parseCSV(text string) (*dataset, error) {
-	records, err := csv.NewReader(strings.NewReader(text)).ReadAll()
+// 首行全为文本才可能是表头。A,100 是数据行；数字组名可用 --format long 明确指定。
+func parseCSV(text, format string) (*dataset, error) {
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(text, "\ufeff"))).ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("%w：CSV 解析失败：%v", errBadInput, err)
 	}
-	if len(records) == 0 {
-		return nil, fmt.Errorf("%w：空数据", errBadInput)
-	}
-	// 首行是否全数值 → 无表头。
-	headerless := allNumeric(records[0])
-	rows := records
-	var names []string
-	if !headerless {
-		names = records[0]
-		rows = records[1:]
-	}
 	if len(rows) == 0 {
-		return nil, fmt.Errorf("%w：无数据行", errBadInput)
+		return nil, fmt.Errorf("%w：空 CSV", errBadInput)
 	}
-	// 首列是否数值 → 宽格式；否则长格式。
-	if allNumeric(rows[0]) {
-		return parseWide(rows, names)
+	first := rows[0]
+	header, err := csvHeader(first)
+	if err != nil {
+		return nil, err
 	}
-	return parseLong(rows, names)
+	offset := 1
+	if header {
+		rows = rows[1:]
+		offset++
+		if len(rows) == 0 {
+			return nil, fmt.Errorf("%w：无数据行", errBadInput)
+		}
+	}
+	if format == "auto" {
+		label := strings.ToLower(strings.TrimSpace(first[0]))
+		grouped := header && (label == "group" || label == "组名" || label == "组别" || label == "分组")
+		if len(first) == 2 && (grouped || !allNumeric(rows[0])) {
+			format = "long"
+		} else {
+			format = "wide"
+		}
+	}
+	if format == "long" {
+		return parseLong(rows, offset)
+	}
+	if format != "wide" && format != "table" {
+		return nil, fmt.Errorf("%w：未知 CSV 格式 %q", errBadInput, format)
+	}
+	return parseWide(rows, offset)
 }
 
-func parseWide(rows [][]string, names []string) (*dataset, error) {
-	ncol := len(rows[0])
-	cols := make([][]float64, ncol)
-	for i := range cols {
-		cols[i] = make([]float64, 0, len(rows))
+func parseWide(rows [][]string, offset int) (*dataset, error) {
+	cols := make([][]float64, len(rows[0]))
+	for j := range cols {
+		cols[j] = make([]float64, len(rows))
 	}
-	for _, row := range rows {
-		if len(row) != ncol {
-			return nil, fmt.Errorf("%w：宽格式每行列数应一致（期望 %d，实际 %d）", errBadInput, ncol, len(row))
-		}
+	for i, row := range rows {
 		for j, cell := range row {
-			v, err := strconv.ParseFloat(strings.TrimSpace(cell), 64)
+			v, err := csvNumber(cell, i+offset, j+1)
 			if err != nil {
-				return nil, fmt.Errorf("%w：第 %d 列含非数值 %q", errBadInput, j+1, cell)
+				return nil, err
 			}
-			cols[j] = append(cols[j], v)
+			cols[j][i] = v
 		}
 	}
-	if names == nil {
-		names = make([]string, ncol)
-		for i := range names {
-			names[i] = fmt.Sprintf("列%d", i+1)
-		}
-	}
-	return &dataset{columns: cols, names: names}, nil
+	return &dataset{columns: cols}, nil
 }
 
-func parseLong(rows [][]string, names []string) (*dataset, error) {
-	if len(names) != 2 {
-		return nil, fmt.Errorf("%w：长格式需要两列表头（组名, 数值），实际 %d 列", errBadInput, len(names))
+func csvHeader(first []string) (bool, error) {
+	header := true
+	for _, cell := range first {
+		cell = strings.TrimSpace(cell)
+		if cell == "" || strings.EqualFold(cell, "NA") || strings.EqualFold(cell, "null") {
+			return false, fmt.Errorf("%w：CSV 首行含缺失值", errBadInput)
+		}
+		if _, err := strconv.ParseFloat(cell, 64); err == nil || errors.Is(err, strconv.ErrRange) {
+			header = false
+		}
+	}
+	return header, nil
+}
+
+func csvNumber(cell string, row, col int) (float64, error) {
+	v, err := strconv.ParseFloat(strings.TrimSpace(cell), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, fmt.Errorf("%w：CSV 第 %d 行第 %d 列应为有限数", errBadInput, row, col)
+	}
+	return v, nil
+}
+
+func parseLong(rows [][]string, offset int) (*dataset, error) {
+	if len(rows[0]) != 2 {
+		return nil, fmt.Errorf("%w：长格式需要组名、数值两列", errBadInput)
 	}
 	groups := make(map[string][]float64)
 	for i, row := range rows {
-		if len(row) != 2 {
-			return nil, fmt.Errorf("%w：长格式每行应为两列，第 %d 行实际 %d 列", errBadInput, i+1, len(row))
-		}
 		g := strings.TrimSpace(row[0])
 		if g == "" {
-			return nil, fmt.Errorf("%w：第 %d 行组名为空", errBadInput, i+1)
+			return nil, fmt.Errorf("%w：第 %d 行组名为空", errBadInput, i+offset)
 		}
-		v, err := strconv.ParseFloat(strings.TrimSpace(row[1]), 64)
+		v, err := csvNumber(row[1], i+offset, 2)
 		if err != nil {
-			return nil, fmt.Errorf("%w：第 %d 行数值 %q 非法", errBadInput, i+1, row[1])
+			return nil, err
 		}
 		groups[g] = append(groups[g], v)
 	}
 	return &dataset{groups: groups}, nil
 }
 
-// parseJSON 解析 stdin JSON：{"columns":[[...],...]} 或 {"groups":{name:[...],...}}。
-func parseJSON(raw []byte) (*dataset, error) {
-	var in struct {
-		Columns [][]float64          `json:"columns"`
-		Groups  map[string][]float64 `json:"groups"`
+// 指针保留 JSON null 的位置，避免 encoding/json 将缺失值解成 0。
+func observations(values []*float64, label string) ([]float64, error) {
+	if len(values) == 0 {
+		return nil, fmt.Errorf("%w：%s 为空", errBadInput, label)
 	}
+	out := make([]float64, len(values))
+	for i, v := range values {
+		if v == nil {
+			return nil, fmt.Errorf("%w：%s 第 %d 个观测为 null", errBadInput, label, i+1)
+		}
+		out[i] = *v
+	}
+	return out, nil
+}
+
+func parseJSON(raw []byte) (*dataset, error) {
+	var in struct{ Columns, Groups json.RawMessage }
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, fmt.Errorf("%w：JSON 解析失败：%v", errBadInput, err)
 	}
-	if len(in.Columns) > 0 {
-		names := make([]string, len(in.Columns))
-		for i := range names {
-			names[i] = fmt.Sprintf("列%d", i+1)
+	if (in.Columns != nil) == (in.Groups != nil) {
+		return nil, fmt.Errorf("%w：JSON 须提供且仅提供一种非空的 columns 或 groups", errBadInput)
+	}
+	var columns [][]*float64
+	var groups map[string][]*float64
+	if in.Columns != nil {
+		if err := json.Unmarshal(in.Columns, &columns); err != nil || len(columns) == 0 {
+			return nil, fmt.Errorf("%w：columns 应为非空数值列数组", errBadInput)
 		}
-		return &dataset{columns: in.Columns, names: names}, nil
+	} else if err := json.Unmarshal(in.Groups, &groups); err != nil || len(groups) == 0 {
+		return nil, fmt.Errorf("%w：groups 应为非空的组名到数值列映射", errBadInput)
 	}
-	if len(in.Groups) > 0 {
-		return &dataset{groups: in.Groups}, nil
+	d := &dataset{groups: make(map[string][]float64)}
+	for i, col := range columns {
+		values, err := observations(col, fmt.Sprintf("第 %d 列", i+1))
+		if err != nil {
+			return nil, err
+		}
+		d.columns = append(d.columns, values)
 	}
-	return nil, fmt.Errorf("%w：JSON 需含 columns 或 groups", errBadInput)
+	for name, col := range groups {
+		if strings.TrimSpace(name) == "" {
+			return nil, fmt.Errorf("%w：组名为空", errBadInput)
+		}
+		values, err := observations(col, name)
+		if err != nil {
+			return nil, err
+		}
+		d.groups[name] = values
+	}
+	return d, nil
 }
 
 // sortedGroups 返回长格式组（按组名排序，保证确定性输出）。
@@ -164,16 +215,16 @@ func (d *dataset) sortedGroups() ([]string, [][]float64) {
 	return keys, vals
 }
 
-// twoColumns 取两组数据：优先宽格式前两列，其次长格式前两组（按组名排序）。
+// twoColumns 取两组数据：宽格式两列或按组名排序的长格式两组。
 func (d *dataset) twoColumns() (x, y []float64, err error) {
-	if len(d.columns) >= 2 {
+	if len(d.columns) == 2 {
 		return d.columns[0], d.columns[1], nil
 	}
-	if len(d.groups) >= 2 {
+	if len(d.groups) == 2 {
 		_, vals := d.sortedGroups()
 		return vals[0], vals[1], nil
 	}
-	return nil, nil, fmt.Errorf("%w：两组比较需要至少两列/两组数据", errBadInput)
+	return nil, nil, fmt.Errorf("%w：两组比较需要恰好两列/两组数据", errBadInput)
 }
 
 // table 取列联表：宽格式矩阵转置为 [行][列] 计数（分类检验用）。
@@ -191,8 +242,8 @@ func (d *dataset) table() ([][]int, error) {
 			return nil, fmt.Errorf("%w：列联表各列行数应一致", errBadInput)
 		}
 		for i, v := range col {
-			if v != float64(int(v)) {
-				return nil, fmt.Errorf("%w：列联表计数须为整数，got %v", errBadInput, v)
+			if v < 0 || v > 1<<53-1 || v != float64(int(v)) {
+				return nil, fmt.Errorf("%w：列联表计数须为可精确表示的非负整数，收到 %v", errBadInput, v)
 			}
 			tbl[i][j] = int(v)
 		}
@@ -217,53 +268,56 @@ func allNumeric(row []string) bool {
 func dispatch(name string, d *dataset) (stats.Result, error) {
 	switch name {
 	case "", "analyze":
-		x, y, err := d.twoColumns()
-		if err != nil {
-			return stats.Result{}, err
-		}
-		return stats.Analyze(x, y)
+		return twoCol(d, stats.Analyze)
 	case "ttest", "t":
 		return twoCol(d, stats.IndependentTTest)
 	case "welch":
 		return twoCol(d, stats.WelchTTest)
 	case "paired":
-		return twoCol(d, stats.PairedTTest)
+		return pairedColumns(d, stats.PairedTTest)
 	case "mwu", "mannwhitney":
 		return twoCol(d, stats.MannWhitneyUTest)
 	case "wilcoxon":
-		return twoCol(d, stats.WilcoxonSignedRank)
+		return pairedColumns(d, stats.WilcoxonSignedRank)
 	case "anova":
 		return groups(d, stats.OneWayANOVA)
 	case "kruskal":
 		return groups(d, stats.KruskalWallis)
-	case "chi2", "chisquare":
+	case "chi2", "chisquare", "fisher":
 		tbl, err := d.table()
 		if err != nil {
 			return stats.Result{}, err
+		}
+		if name == "fisher" {
+			return stats.FisherExact(tbl)
 		}
 		return stats.ChiSquareTest(tbl)
-	case "fisher":
-		tbl, err := d.table()
-		if err != nil {
-			return stats.Result{}, err
-		}
-		return stats.FisherExact(tbl)
 	case "pearson":
-		return twoCol(d, stats.Pearson)
+		return pairedColumns(d, stats.Pearson)
 	case "spearman":
-		return twoCol(d, stats.Spearman)
+		return pairedColumns(d, stats.Spearman)
 	case "kendall":
-		return twoCol(d, stats.Kendall)
-	case "lilliefors":
+		return pairedColumns(d, stats.Kendall)
+	case "shapiro", "lilliefors":
 		if len(d.columns) != 1 {
 			return stats.Result{}, fmt.Errorf("%w：正态性检验仅支持宽格式单列数据（当前 %d 列，只测单一样本）", errBadInput, len(d.columns))
+		}
+		if name == "shapiro" {
+			return stats.ShapiroWilk(d.columns[0])
 		}
 		return stats.Lilliefors(d.columns[0])
 	case "ks":
 		return twoCol(d, stats.TwoSampleKS)
 	default:
-		return stats.Result{}, fmt.Errorf("%w：%q（可用：analyze/ttest/welch/paired/mwu/wilcoxon/anova/kruskal/chi2/fisher/pearson/spearman/kendall/lilliefors/ks）", errUnknownTest, name)
+		return stats.Result{}, fmt.Errorf("%w：%q（可用：analyze/ttest/welch/paired/mwu/wilcoxon/anova/kruskal/chi2/fisher/pearson/spearman/kendall/shapiro/ks）", errUnknownTest, name)
 	}
+}
+
+func pairedColumns(d *dataset, fn func(x, y []float64) (stats.Result, error)) (stats.Result, error) {
+	if len(d.columns) != 2 {
+		return stats.Result{}, fmt.Errorf("%w：配对或相关检验需要两列按行对齐的数据", errBadInput)
+	}
+	return fn(d.columns[0], d.columns[1])
 }
 
 // twoCol 把两列/两组路由到二元检验函数。

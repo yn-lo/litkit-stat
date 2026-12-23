@@ -8,7 +8,7 @@ import (
 // passthrough 契约门禁（AGENTS.md「算源输出不淹没」+ api.md「字段只增不改名、不删」）：
 //
 // 每个暴露的统计方法，凡上游算源提供了统计量/效应量/95%CI，Result 就必须透传；
-// 凡上游未提供（如 Kendall 无 CI/df、Lilliefors 与双样本 KS 为 KS 薄壳自算），
+// 凡上游未提供（如 Kendall 无 CI/df、Shapiro–Wilk 无 CI），
 // 就不得凭空伪造字段。本表逐方法锁定「应有哪些透传字段 / 不应伪造哪些字段」，
 // 由 gate 的 [9/9] passthrough-check 步骤强制执行，防止未来改动静默吞掉上游输出。
 //
@@ -98,14 +98,14 @@ func TestPassthroughContract(t *testing.T) {
 			forbidCI: true,
 		},
 		{
-			name:        "Lilliefors 正态性（KS 薄壳自算，无透传字段）",
-			run:         func(*testing.T) (Result, error) { return Lilliefors(bigbend) },
+			name:        "Shapiro–Wilk 正态性",
+			run:         func(*testing.T) (Result, error) { return ShapiroWilk(bigbend) },
 			forbidStats: true,
 		},
 		{
-			name:        "双样本 KS（KS 薄壳自算，无透传字段）",
-			run:         func(*testing.T) (Result, error) { return TwoSampleKS(bigbend, boxcanyon) },
-			forbidStats: true,
+			name:      "双样本 KS",
+			run:       func(*testing.T) (Result, error) { return TwoSampleKS(bigbend, boxcanyon) },
+			wantStats: true,
 		},
 	}
 

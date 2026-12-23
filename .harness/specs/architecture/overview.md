@@ -1,31 +1,24 @@
-# 架构概览 — gostats
-
 ---
-last_updated: 2026-09-04
+last_updated: 2026-12-23
 status: active
 owner: gostats-core
 ---
 
-## 技术栈
+# 架构概览
 
-- Go 1.26（module `github.com/<owner>/gostats`）
-- 算源五库：gonum/stat(+distuv) · aclements/go-moremath/stats · montanaflynn/stats · HazelnutParadise/insyra/stats · glycerine/fisherexact
-- CLI：cobra，JSON stdin/stdout
-- 对拍：R（`stats`/`rstatix`/`lavaan`/`survival`）作 oracle（二期建设，本期不依赖）
+模块 `github.com/yn-lo/gostats`。Go 1.27.5，CLI 使用 Cobra。litkit 可直接 import 计算包，其他消费者通过标准输入输出对接。
 
-## 产物划分
+## 数据流与交付边界
 
-| 产物 | 路径 | 消费者 | I/O |
-|---|---|---|---|
-| 公共统计库 | `stats/` | litkit 等 Go 工具进程内 import | 无（纯计算） |
-| CLI 可执行 | `cmd/gostats/` | 非 Go 工具 / AI agent / 人类 | 有（读数据、出 JSON） |
+`CSV / JSON → 校验与分组 → 计算与假设决策 → Result → 显式请求的报告或图表`
 
-## 模块职责
+| 职责 | 当前 | 计划 |
+|---|---|---|
+| 输入 | `cmd/gostats` 解析和校验，库复核形状和数值 | 用数据集描述变量、单位、受试者、重复测量和缺失策略 |
+| 统计 | `stats` 封装[算源](../reference/stat-packages.md)，返回未舍入的 Result / Descriptives | 按变量绑定指标、方法和分析标识 |
+| 表 | 单检验 Markdown / CSV | Table 保存层级行列、合并关系、指标引用、脚注；输出 HTML / DOCX |
+| 图 | 尚无渲染接口 | Plot 绑定样本、图层、坐标轴和比较引用；输出 SVG / PNG |
+| 接入 | `cmd/gostats` 负责 I/O、版本、CLI 格式及退出码 | litkit 与 CLI 共用声明式配置及渲染数据 |
+| 验证 | 独立的 R 脚本、离线答案和 Go 测试 | 扩大随机及图表回归，验证正文、图、表的数值一致性 |
 
-- **stats**：`Analyze` 统一入口、各组检验封装、`Result` 契约定义、假设校验决策链。纯计算，零 I/O。
-- **cmd/gostats**：参数解析、数据读入、调用 stats、`--engine`/`--version` 旗标、JSON 输出、退出码。唯一 I/O 层。
-- **oracle/**：R 对拍脚本与标准答案，不上线到主二进制，供测试门禁调用。
-
-## 部署拓扑
-
-单二进制 CLI（纯 Go）。未来 R 引擎以子进程方式可选附加，不链接进主二进制（禁止 cgo 嵌 R）。
+配置解析、统计计算、表图组织、排版分别演进。未来按实际交付引入 dataset、table、plot、render 包，避免提前创建空接口。模板只改变展示，不得反向触发重算。详细见[分层边界](boundaries.md)和[开发计划](../design/roadmap.md)。

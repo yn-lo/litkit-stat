@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"errors"
 	"math"
 	"testing"
 )
@@ -157,13 +158,9 @@ func TestMannWhitney(t *testing.T) {
 		t.Errorf("P = %v, want 0.0049335", r2.P)
 	}
 
-	// 两样本取值完全相等 → p=1 而非报错
-	r3, err := MannWhitneyUTest([]float64{2, 2, 2}, []float64{2, 2, 2, 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !almostEq(r3.P, 1, 1e-9) {
-		t.Errorf("完全相等样本 P = %v, want 1", r3.P)
+	// 两组全结时上游的秩方差为零，不能自行把 NaN 改成 p=1。
+	if _, err := MannWhitneyUTest([]float64{2, 2, 2}, []float64{2, 2, 2, 2}); !errors.Is(err, ErrZeroVariance) {
+		t.Errorf("全结: %v", err)
 	}
 }
 

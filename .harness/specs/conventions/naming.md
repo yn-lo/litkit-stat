@@ -1,7 +1,7 @@
 # 命名规范 — gostats
 
 ---
-last_updated: 2026-09-04
+last_updated: 2026-12-23
 status: active
 owner: gostats-core
 ---
@@ -18,7 +18,7 @@ owner: gostats-core
 
 ## 背景与意图
 
-- **驼峰而非 snake_case**：Go 标准库与算源五库惯例，工具链默认支持
+- **驼峰而非 snake_case**：Go 标准库与算源库惯例，工具链默认支持
 - **命名跟随领域语言**：`Result` / `AssumptionCheck` / `Analyze` 与设计文档术语一一对应，AI 可直接对照实现
 - **包名简短**：调用处 `stats.Analyze` 而非冗长前缀
 

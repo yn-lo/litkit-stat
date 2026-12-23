@@ -83,7 +83,7 @@ func TestHelpDocumentsInputContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"宽格式", "长格式", "列联表", "columns", "groups", "等长", "2×2", "n≥4", "退出码"} {
+	for _, want := range []string{"宽格式", "长格式", "列联表", "columns", "groups", "等长", "2×2", "n≥3", "退出码"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--help 缺输入要求说明 %q", want)
 		}
@@ -91,7 +91,7 @@ func TestHelpDocumentsInputContract(t *testing.T) {
 }
 
 func TestAnalyzeFromStdinJSON(t *testing.T) {
-	// 宽格式 JSON：两列均正态 → Student's t（与教科书算例同值）。
+	// 宽格式 JSON：两列均正态 → Welch t（与教科书算例同值）。
 	in := `{"columns":[[6.2,6.6,7.1,7.4,7.6,7.9,8,8.3,8.4,8.5,8.6,8.8,8.8,9.1,9.2,9.4,9.4,9.7,9.9,10.2,10.4,10.8,11.3,11.9],[8.1,8.8,9,9.5,9.5,9.8,9.9,10.3,10.4,10.6,10.7,10.9,10.9,11.1,11.4,12]]}`
 	out, err := runCLI(t, in, "--test", "analyze")
 	if err != nil {
@@ -105,11 +105,11 @@ func TestAnalyzeFromStdinJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatalf("输出非 JSON：%v\n%s", err, out)
 	}
-	if r.Test != "Student's t-test" {
-		t.Errorf("Test = %q, want Student's t-test", r.Test)
+	if r.Test != "Welch t-test" {
+		t.Errorf("Test = %q, want Welch t-test", r.Test)
 	}
-	if r.Statistic < -3.0933 || r.Statistic > -3.0932 {
-		t.Errorf("Statistic = %v, want -3.0932989", r.Statistic)
+	if r.Statistic < -3.30011 || r.Statistic > -3.30009 {
+		t.Errorf("Statistic = %v, want -3.3001005", r.Statistic)
 	}
 }
 
@@ -129,8 +129,8 @@ func TestAnalyzeFromCSV(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatalf("输出非 JSON：%v\n%s", err, out)
 	}
-	if r.Test != "Student's t-test" {
-		t.Errorf("Test = %q, want Student's t-test", r.Test)
+	if r.Test != "Welch t-test" {
+		t.Errorf("Test = %q, want Welch t-test", r.Test)
 	}
 }
 
@@ -231,7 +231,7 @@ func TestReportFlagMD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "## Student's t-test") {
+	if !strings.Contains(out, "## Welch t-test") {
 		t.Errorf("--report md 输出异常：\n%s", out)
 	}
 	if strings.HasPrefix(strings.TrimSpace(out), "{") {

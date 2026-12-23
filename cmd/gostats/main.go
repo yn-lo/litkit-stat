@@ -40,6 +40,7 @@ var (
 func newRootCmd() *cobra.Command {
 	var (
 		dataPath string
+		format   string
 		testName string
 		engine   string
 		report   string
@@ -54,11 +55,12 @@ func newRootCmd() *cobra.Command {
   --data <file.csv>   CSV 数据文件
   管道 stdin          JSON（未给 --data 时读取）
 
-CSV 形态（自动识别，无需声明）：
+CSV 形态（--format auto|wide|long|table）：
   宽格式   每列一组数据（全部数值）→ 两组比较/配对/相关
   长格式   两列：组名,数值 → 多组检验（anova/kruskal）
   列联表   全数值矩阵（行×列计数）→ chi2/fisher
-  首行含非数值单元格视为表头（列名），否则首行即数据
+  首行全为文本时视为表头。group/组名/组别/分组表头或文本组名识别为长表。
+  无表头数字组名需 --format long，全数字默认宽表。
 
 stdin JSON：
   {"columns": [[...],[...]]}          宽格式（每列一组）
@@ -66,10 +68,10 @@ stdin JSON：
 
 --test 可选值：
   analyze(默认)/ttest/welch/paired/mwu/wilcoxon/anova/kruskal/
-  chi2/fisher/pearson/spearman/kendall/lilliefors/ks
+  chi2/fisher/pearson/spearman/kendall/shapiro/ks
 
 各检验输入要求（宽=每列一组，长=组名,数值两列，表=列联表矩阵）：
-  analyze   宽 2 列或长 2 组，各组 n≥4（Lilliefors 校验所需）
+  analyze   宽 2 列或长 2 组，每组 3≤n≤5000，Shapiro-Wilk → Welch 或 Mann-Whitney U
   ttest     两组数据，各组 n≥2
   welch     两组数据，各组 n≥2
   paired    两列等长（配对测量），n≥2
@@ -77,10 +79,11 @@ stdin JSON：
   wilcoxon  两列等长（配对测量）
   anova     宽 ≥2 列或长 ≥2 组，每组非空
   kruskal   宽 ≥2 列或长 ≥2 组，每组非空
-  chi2      列联表 ≥2×2（整数计数）
-  fisher    列联表 2×2（整数计数）
-  pearson/spearman/kendall  两列等长，n≥2
-  lilliefors  宽格式单列，n≥4
+  chi2      列联表 ≥2×2（非负整数计数，行列合计均须为正）
+  fisher    列联表 2×2（非负整数计数，行列合计均须为正）
+  pearson/spearman 两列等长，n≥3
+  kendall   两列等长，n≥2
+  shapiro   宽格式单列，3≤n≤5000；lilliefors 暂不可用
   ks        两组数据，各组 n≥1
 不满足要求时退出码 2，并输出 {"error":"..."} 说明原因。
 
@@ -101,10 +104,16 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 			if !reportFormats[report] {
 				return fmt.Errorf("%w：%q（可用：json/md/csv）", errBadInput, report)
 			}
+			if engine != "go" && engine != "r" {
+				return fmt.Errorf("%w：未知引擎 %q", errBadInput, engine)
+			}
 			if engine != "go" {
 				return ErrEngineR
 			}
-			ds, err := loadData(cmd, dataPath)
+			if format == "table" && testName != "chi2" && testName != "chisquare" && testName != "fisher" {
+				return fmt.Errorf("%w：列联表仅适用于 chi2/fisher", errBadInput)
+			}
+			ds, err := loadData(cmd, dataPath, format)
 			if err != nil {
 				return err
 			}
@@ -115,6 +124,7 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 			return renderResult(cmd.OutOrStdout(), report, res)
 		},
 	}
+	cmd.Flags().StringVar(&format, "format", "auto", "CSV 形态：auto / wide / long / table")
 	cmd.Flags().StringVar(&dataPath, "data", "", "数据文件路径（CSV）；缺省从 stdin 读 JSON")
 	cmd.Flags().StringVar(&testName, "test", "", "检验名（缺省 analyze，自动决策链）")
 	cmd.Flags().StringVar(&engine, "engine", "go", "引擎：go（默认，进程内）/ r（二期，子进程）")
@@ -140,11 +150,11 @@ func writeError(w io.Writer, err error) {
 // exitCode 把错误分类为语义化退出码：输入类→2，缺引擎→3，其余→1。
 func exitCode(err error) int {
 	switch {
-	case errors.Is(err, ErrEngineR):
+	case errors.Is(err, ErrEngineR), errors.Is(err, stats.ErrUnavailable):
 		return exitEngine
 	case errors.Is(err, errBadInput), errors.Is(err, errUnknownTest):
 		return exitInput
-	case errors.Is(err, stats.ErrEmpty),
+	case errors.Is(err, stats.ErrInvalidData), errors.Is(err, stats.ErrEmpty),
 		errors.Is(err, stats.ErrTooSmall),
 		errors.Is(err, stats.ErrLengthMismatch),
 		errors.Is(err, stats.ErrGroups),

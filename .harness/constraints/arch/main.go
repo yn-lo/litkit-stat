@@ -20,12 +20,12 @@ import (
 	"strings"
 )
 
-// 禁止出现在 stats/ 及其子包中的 import 前缀（网络 / I/O / 文件 / 数据库 / 时间态）。
+// 禁止出现在 stats/ 及其子包中的 import 前缀（网络 / I/O / 文件 / 数据库 / 入口层）。
 // ponytail: 统计纯计算红线以黑名单近似，若未来 stats 需要合法 I/O（不含），逐个按来源加入白名单判定并向边界文档升级。
 var forbiddenStatsImports = []string{
 	"net", "os", "io", "bufio", "syscall",
 	"database", "log", "os/signal",
-	"encoding/csv",
+	"encoding/csv", "github.com/yn-lo/gostats/cmd",
 }
 
 func main() {

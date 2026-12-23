@@ -23,8 +23,11 @@ type Descriptives struct {
 // 分位数采用经验分布（stat.Empirical），与 R quantile(type=1) 同为"样本内取值"语义。
 func Describe(x []float64) (Descriptives, error) {
 	n := len(x)
-	if n == 0 {
-		return Descriptives{}, ErrEmpty
+	if err := checkSamples(x); err != nil {
+		return Descriptives{}, err
+	}
+	if n < 2 {
+		return Descriptives{}, ErrTooSmall
 	}
 	sorted := make([]float64, n)
 	copy(sorted, x)
@@ -36,13 +39,13 @@ func Describe(x []float64) (Descriptives, error) {
 		Min:  sorted[0],
 		Max:  sorted[n-1],
 	}
-	if n > 1 {
-		d.Q1 = stat.Quantile(0.25, stat.Empirical, sorted, nil)
-		d.Median = stat.Quantile(0.5, stat.Empirical, sorted, nil)
-		d.Q3 = stat.Quantile(0.75, stat.Empirical, sorted, nil)
-		d.IQR = d.Q3 - d.Q1
-	} else {
-		d.Q1, d.Median, d.Q3 = sorted[0], sorted[0], sorted[0]
+
+	d.Q1 = stat.Quantile(0.25, stat.Empirical, sorted, nil)
+	d.Median = stat.Quantile(0.5, stat.Empirical, sorted, nil)
+	d.Q3 = stat.Quantile(0.75, stat.Empirical, sorted, nil)
+	d.IQR = d.Q3 - d.Q1
+	if !finite(d.Mean) || !finite(d.SD) || !finite(d.IQR) {
+		return Descriptives{}, ErrInvalidData
 	}
 	return d, nil
 }

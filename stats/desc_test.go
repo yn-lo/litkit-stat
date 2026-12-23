@@ -40,3 +40,9 @@ func TestDescribeEmpty(t *testing.T) {
 		t.Errorf("空样本应报 ErrEmpty，got %v", err)
 	}
 }
+
+func TestDescribeSingleton(t *testing.T) {
+	if _, err := Describe([]float64{5}); err != ErrTooSmall {
+		t.Error(err)
+	}
+}

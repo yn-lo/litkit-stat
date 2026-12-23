@@ -161,3 +161,14 @@ func TestCorrelationZeroVariance(t *testing.T) {
 		})
 	}
 }
+
+func TestContingencyDetails(t *testing.T) {
+	r, err := ChiSquareTest([][]int{{30, 10}, {20, 20}})
+	if err != nil || r.Stats["expected_1_1"] != 25 || r.Stats["expected_2_2"] != 15 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	f, err := FisherExact([][]int{{0, 1}, {5, 6}})
+	if err != nil || !hasES(f, "odds_ratio") || f.EffectSize != 0 || f.Stats["table_probability"] <= 0 {
+		t.Fatalf("%+v %v", f, err)
+	}
+}

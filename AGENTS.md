@@ -1,44 +1,26 @@
 # AGENTS.md — gostats (litkit-stat)
 
-> 护理/临床科研统计分析库：会做前置假设校验、能讲清违规、供 AI 转述给人类。
+> 面向护理与临床科研的统计分析和论文图表引擎。统计分析、指标自定义、论文统计表、论文统计图均为核心功能。
 
-## 项目概述
+## 导航与优先级
 
-Go 1.26 统计检验库，覆盖护理与临床医学科研全场景。核心契约是给 AI 的**结构化结果**（`Result` JSON 必出）；报告/图表为未来可选导出。双产物：`stats/` 纯计算库（进程内 import）+ `cmd/gostats/` CLI（JSON stdin/stdout，供非 Go 工具与 AI agent）。litkit 是首个消费者，`replace` 直连。
+- 先读[产品设计](.harness/specs/design/feature-stats.md)和[开发计划与验收](.harness/specs/design/roadmap.md)。先守住统计与数据正确性，再交付指标、可编辑三线表和论文图。区分已实现与拟议接口。
+- [分层和依赖](.harness/specs/architecture/overview.md) · [边界](.harness/specs/architecture/boundaries.md) · [算源矩阵](.harness/specs/reference/stat-packages.md)
+- [Result 与 CLI、图表草案](.harness/specs/reference/api.md) · [流程](.harness/specs/conventions/process.md) · [命名](.harness/specs/conventions/naming.md) · [对拍](.harness/constraints/oracle/README.md)
 
-技术栈：cobra / 算源库（gonum · insyra · fisherexact；go-moremath 与 montanaflynn 的职能已并入 insyra，不再直接引用）/ R oracle 对拍（二期）。
+## 技术与验证
 
-## 知识导航
-
-| 你需要… | 去这里 |
-|---|---|
-| 功能设计/范围/算源格局/对外契约 | [`.harness/specs/design/feature-stats.md`](.harness/specs/design/feature-stats.md) |
-| 架构（分层意图 / 数据流 / 依赖方向） | [`.harness/specs/architecture/`](.harness/specs/architecture/) |
-| Result 契约 + CLI 协议（对接方必读） | [`.harness/specs/reference/api.md`](.harness/specs/reference/api.md) |
-| 命名 / 错误 / 测试 / 工具链约定 | [`.harness/specs/conventions/`](.harness/specs/conventions/) |
-| R oracle 对拍规范 | [`.harness/constraints/oracle/README.md`](.harness/constraints/oracle/README.md) |
-
-## 构建与验证
-
-module `github.com/<owner>/gostats`（库在 `stats/`，CLI 在 `cmd/gostats/`）。全量门禁：
-
-```bash
-.harness/constraints/gate.ps1      # Windows
-bash .harness/constraints/gate.sh  # Linux/macOS
-```
+模块 `github.com/yn-lo/gostats`。Go 1.27，`stats/` 供 litkit 进程内调用，`cmd/gostats/` 使用 Cobra。Windows 运行 `.harness/constraints/gate.ps1`，Linux/macOS 运行 `bash .harness/constraints/gate.sh`。
 
 ## 硬性规则
 
-- **统计正确性红线**：p 值/自由度一律由上游算源库计算，**禁止手写统计近似公式**。
-- **关键功能 TDD 先行**：检验封装与 `Analyze` 决策链先写测试（教科书已知数据），再写实现。
-- **insyra 本期启用**：t 系 / Mann-Whitney U / Wilcoxon 符号秩 / 单因素 ANOVA / Kruskal-Wallis / 三种相关，验证 = 教科书已知数据双源核对（教材 + SPSS/R 发表输出）+ 边界用例（含结 / 不均衡 n / 全结退化），未过验证的函数不暴露；双因素 / 重复测量 / Friedman 与大规模 oracle 对拍留二期。
-- **`Result` 字段只增不改名、不删**：litkit / CLI / AI 的唯一稳定契约。
-- **算源输出不淹没**：上游库返回的统计量（SS/MS/秩和/均值…）、效应量（Cohen's d/η²/ε²/Cramer's V/OR…）、95%CI 一律透传保留；“字段最小化”指不造冗余，不是丢弃下游未来可能消费的值。
-- **stats 纯计算**：禁止网络 / I/O / 文件系统依赖（只准 math 系 + 算源库）；I/O 只在 `cmd/gostats`。
-- **禁止 cgo 嵌 R**：R 引擎（二期）只走子进程 + JSON 协议。
-- **AI-first 零冗余**：CLI 返回文本与结果一律精炼，避免挤占 AI 上下文——只出结构化 JSON，无寒暄/过程/总结；报告/图表按旗标显式触发（本期未实现）。
-- **假设校验失败自动降级**：正态不成立 → 自动落非参数，降级原因写入结果。
-- **算源归属**：引用多库必须标注函数归属（如 Wilcoxon ← insyra）；算源 API 以 pkg.go.dev 实测为准，不信二手宣传。
+- p 值、自由度一律由上游算源提供。禁止手写统计近似公式。以 pkg.go.dev 和固定版本源码实测为准，标明归属和方法选项。未通过独立验证的能力不得暴露。
+- 关键功能 TDD。先写已知数据和边界失败用例，再写封装、决策、指标与图表。新算源须有独立参考结果与边界验证，insyra 核对教材及 R/SPSS 输出，覆盖含结、不均衡和退化情形。禁止用被测实现生成标准答案。
+- 两独立组 Analyze 检查正态性，未拒绝时默认 Welch；拒绝时自动降级 Mann–Whitney U，在 Checks 和 Note 写明依据。无法校验要返回错误。不要把未拒绝解释为已证明。
+- 拒绝无声明的缺失值、非法计数、歧义输入及静默截断。成功结果必须可编码为有限 JSON，不得用 0 填充不可计算的指标。报告和 JSON 使用相同判定。
+- Result 字段只增不改名、不删，保留统计量、组统计、效应量及有效 CI。Table、Plot 使用独立契约。指标可选可组合，图表引用同批结果，全精度计算、末端舍入。禁止解析 Note 取数或由 AI 生成统计值。
+- stats 纯计算，禁止网络、I/O、文件系统或进程依赖。数据读写只在 cmd/gostats；R 引擎只走子进程和 JSON，禁止 cgo 嵌 R。
+- CLI 默认单一结构化 JSON，无过程文本。现有 md/csv 报告及未来图表均显式请求，失败输出错误 JSON 和语义退出码。
 - 禁止 force push 主分支；代码中严禁 emoji。
 
 # Ponytail, lazy senior dev mode

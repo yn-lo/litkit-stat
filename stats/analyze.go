@@ -1,75 +1,42 @@
 package stats
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
-// Analyze 两组比较的统一决策链入口（设计文档 feature-stats.md）。
-//
-// 决策规则：
-//  1. 对两组分别做 Lilliefors 正态性校验（均值/方差未知，Dallal-Wilkinson 近似）；
-//  2. 两组均 PASS（p >= 0.05）→ 独立样本 Student t 检验；
-//  3. 任一组 FAIL（p < 0.05）→ 自动降级 Mann-Whitney U，降级原因写入 Note。
-//
-// Checks 固定输出两条正态性校验（PASS/FAIL + 白话补救），供 AI 转述给人类。
+// Analyze 仅用于两独立组。两组均未拒绝正态性时选 Welch t，否则转 Mann-Whitney U。
 func Analyze(x, y []float64) (Result, error) {
 	if len(x) == 0 || len(y) == 0 {
 		return Result{}, ErrEmpty
 	}
-	if len(x) < 2 || len(y) < 2 {
-		return Result{}, ErrTooSmall
-	}
-
-	lx, err := Lilliefors(x)
-	if err != nil {
-		return Result{}, err
-	}
-	ly, err := Lilliefors(y)
-	if err != nil {
-		return Result{}, err
-	}
-
-	checks := []AssumptionCheck{
-		{
-			Name:   "正态性 normal distribution（组1）",
-			Pass:   lx.P >= 0.05,
-			PValue: lx.P,
-			Tell:   "组1 正态性成立（p ≥ 0.05），无需补救，可继续参数检验。",
-		},
-		{
-			Name:   "正态性 normal distribution（组2）",
-			Pass:   ly.P >= 0.05,
-			PValue: ly.P,
-			Tell:   "组2 正态性成立（p ≥ 0.05），无需补救，可继续参数检验。",
-		},
-	}
-	if !checks[0].Pass {
-		checks[0].Tell = "组1 不满足正态性（p < 0.05），建议改用非参数检验（如 Mann-Whitney U）。"
-	}
-	if !checks[1].Pass {
-		checks[1].Tell = "组2 不满足正态性（p < 0.05），建议改用非参数检验（如 Mann-Whitney U）。"
-	}
-
-	if checks[0].Pass && checks[1].Pass {
-		r, err := IndependentTTest(x, y)
+	checks := make([]AssumptionCheck, 2)
+	var rejected []string
+	for i, sample := range [][]float64{x, y} {
+		group := fmt.Sprintf("组%d", i+1)
+		r, err := ShapiroWilk(sample)
 		if err != nil {
-			return Result{}, err
+			return Result{}, fmt.Errorf("%s：%w", group, err)
 		}
-		r.Checks = checks
-		r.Note = "两组均通过 Lilliefors 正态性（p ≥ 0.05）→ 选用独立样本 t 检验（等方差假定）；" + r.Note
-		return r, nil
+		check := AssumptionCheck{Name: "正态性 Shapiro-Wilk（" + group + "）", Pass: r.P >= 0.05, PValue: r.P,
+			Tell: group + " 未发现足够证据拒绝正态性假设（p ≥ 0.05）。"}
+		if !check.Pass {
+			rejected = append(rejected, group)
+			check.Tell = group + " 拒绝正态性假设（p < 0.05），建议采用非参数检验。"
+		}
+		checks[i] = check
 	}
-
-	r, err := MannWhitneyUTest(x, y)
+	test := WelchTTest
+	reason := "两组 Shapiro-Wilk 均未拒绝正态性假设，选用不要求等方差的 Welch t 检验。"
+	if len(rejected) > 0 {
+		test = MannWhitneyUTest
+		reason = strings.Join(rejected, "、") + " Shapiro-Wilk p < 0.05，自动降级 Mann-Whitney U，比较秩分布，不检验均值差。"
+	}
+	result, err := test(x, y)
 	if err != nil {
 		return Result{}, err
 	}
-	r.Checks = checks
-	bad := "组1、组2"
-	if checks[0].Pass {
-		bad = "组2"
-	}
-	if checks[1].Pass {
-		bad = "组1"
-	}
-	r.Note = fmt.Sprintf("正态性不成立（%s Lilliefors p < 0.05）→ 自动降级 Mann-Whitney U；%s", bad, r.Note)
-	return r, nil
+	result.Checks = checks
+	result.Note = reason + result.Note
+	return result, nil
 }

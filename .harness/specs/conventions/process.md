@@ -1,7 +1,7 @@
 # 工具链与流程约定 — gostats
 
 ---
-last_updated: 2026-09-04
+last_updated: 2026-12-23
 status: active
 owner: gostats-core
 ---
@@ -12,7 +12,7 @@ owner: gostats-core
 
 | 项 | 约定 |
 |---|---|
-| 语言 | Go ≥ 1.26 |
+| 语言 | Go ≥ 1.27.5 |
 | 格式化 | gofmt + goimports，CI 强制 |
 | 静态检查 | golangci-lint（govet/staticcheck/errcheck/unused 等） |
 | 测试 | go test（表驱动） |
@@ -23,7 +23,7 @@ owner: gostats-core
 ## 2. 编码总则
 
 - **分层单向**：`cmd/` → `stats/`；详见 [`../architecture/boundaries.md`](../architecture/boundaries.md)
-- **stats 纯计算**：只 import math 系 + 算源五库；禁止网络/I/O/文件/数据库依赖（arch-check 强制）
+- **stats 纯计算**：只 import math 系 + 算源库；禁止网络/I/O/文件/数据库依赖（arch-check 强制）
 - **统计正确性红线**：p 值/自由度一律由上游库计算，**禁止手写近似公式**
 - **insyra 门槛**：未过教科书双源核对 + 边界用例验证的 insyra 函数不暴露（大规模随机对拍二期补强）
 - **契约稳定**：`Result` 字段只增不改名不删，见 [`../reference/api.md`](../reference/api.md)
@@ -38,11 +38,11 @@ go vet              (编译器级)
 go test ./...       (单元测试，离线)
 cover ≥ 60%         (覆盖率)
 arch-check          (stats 纯计算 + 分层方向)
-oracle-check        (R 对拍，装了 R 才跑，无则跳过并告警)
+oracle-check        (R 离线答案必跑，有 Rscript 时加跑实时对拍)
 govulncheck         (依赖漏洞)
 ```
 
-> oracle-check 遵循"优雅降级"：本机无 R 时跳过并提示，不阻塞本地；CI 服务器应装 R 跑全。
+> oracle-check 遵循"优雅降级"：本机无 R 时只跳过实时计算，不阻塞本地；CI 服务器应装 R 跑全。
 
 ## 4. 文档规范
 
@@ -59,9 +59,8 @@ govulncheck         (依赖漏洞)
 ## 6. 开发环境
 
 ```bash
-go version                                # ≥ 1.26
-go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
-go install golang.org/x/vuln/cmd/govulncheck@latest
+go version                                # ≥ 1.27.5
+# 门禁通过 go run 固定检查器版本，首次需获取工具，漏洞检查需访问数据库
 # 本地全量门禁
 .harness/constraints/gate.ps1    # Windows
 bash .harness/constraints/gate.sh # Linux/macOS

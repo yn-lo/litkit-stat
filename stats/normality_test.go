@@ -2,51 +2,40 @@ package stats
 
 import (
 	"errors"
-	"strings"
+
 	"testing"
 )
 
-// 正态性检验教科书已知数据。
-// Lilliefors：正态样本 PASS / 对数正态 FAIL（降级路径已在 analyze_test 断言）。
-// 双样本 KS：R ks.test 文档语义——完全分离小样本的精确双侧 p = 2/C(n+m, n)。
-
-func TestLillieforsNormalSamplePasses(t *testing.T) {
-	// bigbend（R t.test 文档算例）：真实数据，Lilliefors p >= 0.05 → PASS。
-	r, err := Lilliefors(bigbend)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.P < 0.05 {
-		t.Errorf("正态样本应 PASS，P = %v", r.P)
-	}
-}
-
-func TestLillieforsSkewedSampleFails(t *testing.T) {
-	// 对数正态（e^1..e^10）：明显右偏，Lilliefors p < 0.05 → FAIL。
-	x := []float64{2.72, 7.39, 20.09, 54.6, 148.4, 403.4, 1096.6, 2981, 8103, 22026}
-	r, err := Lilliefors(x)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.P >= 0.05 {
-		t.Errorf("偏态样本应 FAIL，P = %v", r.P)
-	}
-	if r.Statistic < 0.2 {
-		t.Errorf("D = %v，偏态样本的 D 应较大", r.Statistic)
+// SciPy 1.13.0 shapiro 双源参考；极小 p 另用相对容差。
+func TestOracleShapiroWilk(t *testing.T) {
+	for _, c := range []struct {
+		x    []float64
+		w, p float64
+	}{
+		{[]float64{1, 2, 3}, 1, 1},
+		{[]float64{1, 2, 3, 4, 5}, 0.986762155211559, 0.9671739349728582},
+		{bigbend, 0.9924460725576391, 0.9994098690194112},
+		{[]float64{2.72, 7.39, 20.09, 54.6, 148.4, 403.4, 1096.6, 2981, 8103, 22026}, 0.5874360835263345, 3.918792326665804e-05},
+	} {
+		r, err := ShapiroWilk(c.x)
+		if err != nil || !almostEq(r.P, c.p, c.p*1e-6) || !almostEq(r.Statistic, c.w, 1e-7) {
+			t.Errorf("n=%d: %+v %v", len(c.x), r, err)
+		}
 	}
 }
 
-func TestLillieforsErrors(t *testing.T) {
-	// n<4：ErrTooSmall，且提示应说明 Lilliefors 的具体要求（4 个观测）。
-	_, err := Lilliefors([]float64{1, 2})
-	if !errors.Is(err, ErrTooSmall) {
-		t.Errorf("n=2 应报 ErrTooSmall，got %v", err)
+func TestNormalityErrors(t *testing.T) {
+	if _, err := Lilliefors(bigbend); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("Lilliefors: %v", err)
 	}
-	if !strings.Contains(err.Error(), "4 个观测") {
-		t.Errorf("错误信息应提示 Lilliefors 需 4 个观测，got %q", err)
+	if _, err := ShapiroWilk([]float64{1, 2}); !errors.Is(err, ErrTooSmall) {
+		t.Error(err)
 	}
-	if _, err := Lilliefors([]float64{1, 1, 1, 1}); !errors.Is(err, ErrZeroVariance) {
-		t.Errorf("零方差应报 ErrZeroVariance，got %v", err)
+	if _, err := ShapiroWilk([]float64{1, 1, 1}); !errors.Is(err, ErrZeroVariance) {
+		t.Error(err)
+	}
+	if _, err := ShapiroWilk(make([]float64, 5001)); err == nil {
+		t.Error("n>5000")
 	}
 }
 

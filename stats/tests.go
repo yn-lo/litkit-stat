@@ -1,7 +1,9 @@
 package stats
 
 import (
+	"fmt"
 	"math"
+	"slices"
 
 	"github.com/HazelnutParadise/insyra"
 	insystats "github.com/HazelnutParadise/insyra/stats"
@@ -55,6 +57,9 @@ func toInsyraList(x []float64) insyra.IDataList {
 // IndependentTTest 独立样本 Student t 检验（等方差假定）。
 // t/自由度/p/95%CI/Cohen's d/两组均值由 insyra TwoSampleTTest 计算（R 已验证）。
 func IndependentTTest(x, y []float64) (Result, error) {
+	if err := checkSamples(x, y); err != nil {
+		return Result{}, err
+	}
 	if len(x) < 2 || len(y) < 2 {
 		return Result{}, ErrTooSmall
 	}
@@ -69,7 +74,7 @@ func IndependentTTest(x, y []float64) (Result, error) {
 	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
 		return Result{}, ErrZeroVariance
 	}
-	return Result{
+	return checked(Result{
 		Test:        "Student's t-test",
 		Statistic:   r.Statistic,
 		DoF:         dofOf(r.DF),
@@ -79,12 +84,15 @@ func IndependentTTest(x, y []float64) (Result, error) {
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       ttestStats(r),
 		Note:        "独立样本 t 检验（等方差假定）；t/自由度/p/95%CI/Cohen's d/均值由 insyra TwoSampleTTest 计算（R 已验证）。",
-	}, nil
+	})
 }
 
-// WelchTTest 独立样本 Welch t 检验（方差不齐时使用）。
+// WelchTTest 独立样本 Welch t 检验（无需假定等方差）。
 // t/自由度/p/95%CI/效应量由 insyra TwoSampleTTest(equalVariance=false) 计算。
 func WelchTTest(x, y []float64) (Result, error) {
+	if err := checkSamples(x, y); err != nil {
+		return Result{}, err
+	}
 	if len(x) < 2 || len(y) < 2 {
 		return Result{}, ErrTooSmall
 	}
@@ -98,7 +106,7 @@ func WelchTTest(x, y []float64) (Result, error) {
 	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
 		return Result{}, ErrZeroVariance
 	}
-	return Result{
+	return checked(Result{
 		Test:        "Welch t-test",
 		Statistic:   r.Statistic,
 		DoF:         dofOf(r.DF),
@@ -107,8 +115,8 @@ func WelchTTest(x, y []float64) (Result, error) {
 		CI:          r.CI,
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       ttestStats(r),
-		Note:        "独立样本 Welch t 检验（方差不齐）；t/自由度/p/95%CI/效应量由 insyra TwoSampleTTest 计算（R 已验证）。",
-	}, nil
+		Note:        "独立样本 Welch t 检验（不假定等方差）；t/自由度/p/95%CI/效应量由 insyra TwoSampleTTest 计算（R 已验证）。",
+	})
 }
 
 // ttestStats 汇总 insyra TTestResult 的组统计量（nil 安全）。
@@ -133,6 +141,9 @@ func ttestStats(r *insystats.TTestResult) map[string]float64 {
 // PairedTTest 配对 t 检验（同一批受试者前后两次测量）。
 // t/自由度/p/95%CI/效应量由 insyra PairedTTest 计算（R 已验证）。
 func PairedTTest(x, y []float64) (Result, error) {
+	if err := checkSamples(x, y); err != nil {
+		return Result{}, err
+	}
 	if len(x) != len(y) {
 		return Result{}, ErrLengthMismatch
 	}
@@ -154,7 +165,7 @@ func PairedTTest(x, y []float64) (Result, error) {
 	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
 		return Result{}, ErrZeroVariance
 	}
-	return Result{
+	return checked(Result{
 		Test:        "Paired t-test",
 		Statistic:   r.Statistic,
 		DoF:         dofOf(r.DF),
@@ -164,12 +175,18 @@ func PairedTTest(x, y []float64) (Result, error) {
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       ttestStats(r),
 		Note:        "配对 t 检验；t/自由度/p/95%CI(均差)/Cohen's d_z 由 insyra PairedTTest 计算（R 已验证）。",
-	}, nil
+	})
 }
 
 // OneSampleTTest 单样本 t 检验（H0：总体均值 = mu0）。
 // t/自由度/p/95%CI/Cohen's d 由 insyra SingleSampleTTest 计算（R 已验证）。
 func OneSampleTTest(x []float64, mu0 float64) (Result, error) {
+	if err := checkSamples(x); err != nil {
+		return Result{}, err
+	}
+	if !finite(mu0) {
+		return Result{}, ErrInvalidData
+	}
 	if len(x) < 2 {
 		return Result{}, ErrTooSmall
 	}
@@ -183,7 +200,7 @@ func OneSampleTTest(x []float64, mu0 float64) (Result, error) {
 	if math.IsNaN(r.Statistic) || math.IsInf(r.Statistic, 0) {
 		return Result{}, ErrZeroVariance
 	}
-	return Result{
+	return checked(Result{
 		Test:        "One-sample t-test",
 		Statistic:   r.Statistic,
 		DoF:         dofOf(r.DF),
@@ -193,7 +210,7 @@ func OneSampleTTest(x []float64, mu0 float64) (Result, error) {
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       ttestStats(r),
 		Note:        "单样本 t 检验（H0: 均值 = mu0）；t/自由度/p/95%CI/Cohen's d 由 insyra SingleSampleTTest 计算（R 已验证）。",
-	}, nil
+	})
 }
 
 // MannWhitneyUTest 两独立样本 Mann-Whitney U 检验（秩和检验）。
@@ -201,8 +218,11 @@ func OneSampleTTest(x []float64, mu0 float64) (Result, error) {
 // 效应量(rank-biserial、CLES A12)/U1/U2/z 由 insyra MannWhitneyU 透传
 // （含结校正；小样本精确/大样本正态近似，与 R 一致）。
 func MannWhitneyUTest(x, y []float64) (Result, error) {
-	if len(x) == 0 || len(y) == 0 {
-		return Result{}, ErrEmpty
+	if err := checkSamples(x, y); err != nil {
+		return Result{}, err
+	}
+	if slices.Min(x) == slices.Max(x) && slices.Min(y) == slices.Max(y) && x[0] == y[0] {
+		return Result{}, fmt.Errorf("%w：两组观测全结，秩方差为零", ErrZeroVariance)
 	}
 	r, err := insystats.MannWhitneyU(toInsyraList(x), toInsyraList(y), insystats.TwoSided)
 	if err != nil {
@@ -212,20 +232,8 @@ func MannWhitneyUTest(x, y []float64) (Result, error) {
 	if !math.IsNaN(r.Z) {
 		sm["z"] = r.Z
 	}
-	if math.IsNaN(r.PValue) {
-		// 两组取值完全相同的退化情形（全结 → insyra 方差项为 0 得 NaN）：
-		// 任何排列都无差异，p 恰为 1，不是错误。
-		return Result{
-			Test:        "Mann-Whitney U test",
-			Statistic:   r.U1,
-			P:           1,
-			EffectSize:  firstES(r.EffectSizes),
-			EffectSizes: mapES(r.EffectSizes),
-			Stats:       sm,
-			Note:        "Mann-Whitney U 检验；两组取值完全相同（全结），p=1；U/效应量由 insyra MannWhitneyU 计算。",
-		}, nil
-	}
-	return Result{
+	note := "Mann-Whitney U（" + r.Method + "），U1、p、位移区间与效应量来自 insyra.MannWhitneyU。"
+	return checked(Result{
 		Test:        "Mann-Whitney U test",
 		Statistic:   r.U1,
 		P:           r.PValue,
@@ -233,19 +241,22 @@ func MannWhitneyUTest(x, y []float64) (Result, error) {
 		CI:          r.CI,
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       sm,
-		Note:        "Mann-Whitney U 检验（含结校正，小样本精确/大样本正态近似）；U1(即 R 的 W)/p/95%CI(Hodges-Lehmann 位移)/效应量由 insyra MannWhitneyU 透传（R 已验证）。",
-	}, nil
+		Note:        note,
+	})
 }
 
 // WilcoxonSignedRank 配对 Wilcoxon 符号秩检验（非参数版配对 t）。
 // W+(即 R 的 V)/p/95%CI(Hodges-Lehmann 伪中位数)/效应量(rank-biserial)
 // 由 insyra PairedWilcoxon 计算，与 R wilcox.test(paired=TRUE) 一致。
 func WilcoxonSignedRank(x, y []float64) (Result, error) {
+	if err := checkSamples(x, y); err != nil {
+		return Result{}, err
+	}
 	if len(x) != len(y) {
 		return Result{}, ErrLengthMismatch
 	}
-	if len(x) == 0 {
-		return Result{}, ErrEmpty
+	if slices.Equal(x, y) {
+		return Result{}, fmt.Errorf("%w：配对差值全为零", ErrZeroVariance)
 	}
 	r, err := insystats.PairedWilcoxon(toInsyraList(x), toInsyraList(y), insystats.TwoSided)
 	if err != nil {
@@ -255,7 +266,7 @@ func WilcoxonSignedRank(x, y []float64) (Result, error) {
 	if !math.IsNaN(r.Z) {
 		sm["z"] = r.Z
 	}
-	return Result{
+	return checked(Result{
 		Test:        "Wilcoxon signed-rank test",
 		Statistic:   r.Statistic,
 		P:           r.PValue,
@@ -264,5 +275,5 @@ func WilcoxonSignedRank(x, y []float64) (Result, error) {
 		EffectSizes: mapES(r.EffectSizes),
 		Stats:       sm,
 		Note:        "配对 Wilcoxon 符号秩检验；W+/p/95%CI(Hodges-Lehmann 伪中位数)/效应量由 insyra PairedWilcoxon 计算（与 R wilcox.test(paired=TRUE) 一致）。",
-	}, nil
+	})
 }

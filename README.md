@@ -1,147 +1,38 @@
 # gostats
 
-简体中文 | [English](README.en.md)
+简体中文 | [English](README.en.md) · [Go API](https://pkg.go.dev/github.com/yn-lo/gostats/stats) · [MIT](LICENSE)
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/yn-lo/gostats.svg)](https://pkg.go.dev/github.com/yn-lo/gostats)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Go Version](https://img.shields.io/badge/Go-1.26-blue)
+面向护理与临床科研的 Go 统计分析和论文图表引擎。核心能力包括统计分析、指标自定义、论文统计表与统计图。当前可用的是纯计算库、JSON CLI 和单检验 Markdown/CSV 报告。可配置指标、Word 可编辑三线表和 SVG/PNG 图形的开发顺序及验收见[开发计划](.harness/specs/design/roadmap.md)。
 
-面向护理与临床医学科研的 Go 统计检验库。核心契约是给 AI 的**结构化结果**（`Result` JSON 必出）；它同时提供纯计算库（`stats/`，进程内 import）和 JSON stdin/stdout 的 CLI（`cmd/gostats/`，供非 Go 工具与 AI agent 消费）。
+## 快速开始
 
-> 统计正确性红线：p 值/自由度一律由上游算源（gonum / insyra / fisherexact）计算，不手写统计近似公式；假设不成立时自动降级并说明原因。
-
----
-
-## 目录
-
-- [功能总览](#功能总览)
-- [安装](#安装)
-- [快速开始（CLI）](#快速开始cli)
-- [输入](#输入)
-- [输出](#输出)
-- [Go 库用法](#go-库用法)
-- [架构与算源](#架构与算源)
-- [测试与门禁](#测试与门禁)
-- [测试数据集](#测试数据集)
-- [路线图（未实现）](#路线图未实现)
-- [许可证](#许可证)
-
----
-
-## 功能总览
-
-| 类别 | 检验 | 算源 |
-|---|---|---|
-| 两组比较 | 独立 t（等方差）· Welch t · 配对 t · 单样本 t | insyra |
-| 两组比较 | Mann-Whitney U · Wilcoxon 符号秩 | insyra |
-| 多组比较 | 单因素 ANOVA · Kruskal-Wallis H | insyra |
-| 分类 | 卡方独立性（r×c）· Fisher 精确（2×2） | gonum / fisherexact |
-| 相关 | Pearson · Spearman · Kendall τ-b | insyra |
-| 分布/描述 | Lilliefors 正态性 · 双样本 KS · 描述统计（Mean/Median/SD/IQR） | 自写(发表近似) / gonum |
-| 决策链 | `Analyze`：正态性校验 → 自动选 t 或降级 Mann-Whitney | — |
-
-## 安装
-
-作为库使用：
-
-```bash
-go get github.com/yn-lo/gostats
-```
-
-## 快速开始（CLI）
+使用 Go 1.27.5 或更高版本。从仓库根目录构建，示例数据为合成数据。
 
 ```powershell
-go build -o gostats.exe ./cmd/gostats     # Windows
-# GOOS=linux GOARCH=amd64 go build -o gostats ./cmd/gostats   # Linux/macOS
-
-# 文件输入
-./gostats.exe --data testdata/datasets/glucose_two_groups.csv
-# stdin JSON 输入（零临时文件）
-echo '{"columns":[[6.2,6.6,7.1],[8.1,8.8,9]]}' | ./gostats.exe --test ttest
-# 论文格式 Markdown 报告
-./gostats.exe --data testdata/datasets/bp_before_after.csv --test paired --report md
-# 版本与协议自述
-./gostats.exe --version
+go build -o gostats.exe ./cmd/gostats
+./gostats.exe --data testdata/two_groups.csv
+'{"columns":[[6.2,6.6,7.1],[8.1,8.8,9]]}' | ./gostats.exe --test welch --report md
 ./gostats.exe --help
+./gostats.exe --version
 ```
 
-`--test` 可选值：`analyze`（默认）/ `ttest` / `welch` / `paired` / `mwu` / `wilcoxon` / `anova` / `kruskal` / `chi2` / `fisher` / `pearson` / `spearman` / `kendall` / `lilliefors` / `ks`。
+作为库可用 `go get github.com/yn-lo/gostats/stats`，在 Go 代码中调用 `stats.Analyze(x, y)` 并检查返回的 error。单样本 t 和 Describe 也可通过库调用。
 
-## 输入
+## 输入与输出
 
-**两种入口（二选一）**：`--data <file.csv>`，或管道 stdin JSON（未给 `--data` 时）。
+- stdin 传入 `{"columns":[[1,2,3],[4,5,6]]}` 或 `{"groups":{"A":[1,2,3],"B":[4,5,6]}}`，二选一。组名按字典序排列。拒绝空组、缺失或非有限数和多余分组。
+- `--data` 读取 CSV，`--format auto|wide|long|table` 指明形态。首行全为文本视为表头。两列长表可用文本组名或 group、组名、组别、分组表头。无表头数字组名请指定 long，全数值默认宽表。配对和相关检验要求两列按行匹配。列联表 CSV 按行，JSON 按列，频数必须是非负整数。
+- `--test` 支持 analyze（默认）、ttest、welch、paired、mwu、wilcoxon、anova、kruskal、chi2、fisher、pearson、spearman、kendall、shapiro、ks。
+- `--report json` 默认输出单个 Result。`md` 和 `csv` 输出单次检验报告。失败返回错误 JSON，退出码 1 为内部错误，2 为输入或不可计算，3 为算源或引擎不可用。`--engine r` 尚未接入。
 
-**CSV 三种形态（自动识别，无需声明）**：
+## 从 0.1.0 迁移
 
-- **宽格式**：每列一组数据（全部数值）→ 两组比较 / 配对 / 相关
-- **长格式**：两列 `组名,数值` → 多组检验（anova/kruskal）
-- **列联表**：全数值矩阵（行×列计数）→ chi2/fisher
-- 首行含非数值单元格视为表头（列名），否则首行即数据
+- 新算源要求 Go 1.27，当前模块使用 1.27.5。请用兼容的工具链重建 litkit。历史 KS 和自动分析结果建议用原始数据复算。
+- 两独立组 Analyze 改用 Shapiro–Wilk（每组 3–5000 个观测）。两组均未拒绝正态性时选择 Welch t，任一 p<0.05 时按项目策略选择 Mann–Whitney U 并说明原因。等方差 Student t 仍用 `--test ttest`。`lilliefors` 暂停，旧入口明确返回错误，需 Shapiro–Wilk 请显式选择 `shapiro`。
+- 全结 Mann–Whitney、差值全零 Wilcoxon、无组内变异 ANOVA 返回输入错误。Pearson 和 Spearman 至少 3 对，Pearson/Spearman 少于 4 对不报 Fisher z 区间。Describe 至少 2 个观测。
 
-**stdin JSON 两种形态**：
+## 设计与验证
 
-```json
-{"columns": [[1,2,3],[4,5,6]]}            // 宽格式
-{"groups": {"A":[1,2,3], "B":[4,5,6]}}    // 长格式
-```
+[产品设计](.harness/specs/design/feature-stats.md) · [接口与配置草案](.harness/specs/reference/api.md) · [算源矩阵](.harness/specs/reference/stat-packages.md) · [工具链](.harness/specs/conventions/process.md) · [R 对拍](.harness/constraints/oracle/README.md)
 
-**每检验的输入要求**（`--help` 全文给出）：样本量下限（如 `analyze` 各组 n≥4、`lilliefors` n≥4、t 系 n≥2）、等长要求、2×2 约束等；不满足时退出码 2 + `{"error":"..."}`。
-
-## 输出
-
-**`--report json|md|csv`**（默认 `json`），全部走 stdout（可重定向落盘），不生成文件：
-
-| 格式 | 内容 |
-|---|---|
-| `json` | 单行结构化 JSON：`Test` / `Statistic` / `DoF` / `P` / `EffectSize` / `CI` / `EffectSizes` / `Stats` / `Checks` / `Note` |
-| `md` | 论文格式 Markdown 报告：标准表述行（`t(38) = -3.093, p = 0.004`）+ 数值表 + 假设校验清单 |
-| `csv` | 统计结果表（Excel/论文表格直接可用） |
-
-失败时输出 `{"error":"..."}`。退出码：`0` 成功 / `2` 输入错误 / `3` 缺引擎 / `1` 内部错误。
-
-## Go 库用法
-
-```go
-import "github.com/yn-lo/gostats/stats"
-
-// 自动决策链：正态 → 独立 t，非正态 → Mann-Whitney U（降级原因写入 Note/Checks）
-res, err := stats.Analyze(x, y)
-if err != nil { /* 处理 ErrTooSmall / ErrEmpty 等 */ }
-
-// 单检验
-res, err = stats.OneWayANOVA(group1, group2, group3)
-```
-
-`litkit` 通过 `replace` 直连本仓进程内消费。
-
-## 架构与算源
-
-- `stats/`：纯计算层，无网络/文件/进程依赖（只准 math + 算源库）。
-- `cmd/gostats/`：I/O 层（CSV/JSON 解析、渲染、退出码）。
-- 算源归属（以 pkg.go.dev 实测为准）：t 系/MWU/Wilcoxon/ANOVA/Kruskal/相关 ← insyra；卡方/描述 ← gonum；Fisher ← fisherexact；Lilliefors/KS 的 p 为自写近似（已在 Note 中如实声明，教科书/R 对拍验证）。95%CI/效应量/组统计量按"算源透传"原则随上游保留（`CI`/`EffectSizes`/`Stats`）。
-- 二期：R 引擎只走子进程 + JSON 协议，禁止 cgo 嵌 R。
-
-## 测试与门禁
-
-```powershell
-go test ./stats/ ./cmd/gostats/          # 教科书已知数据对拍
-.harness/constraints/gate.ps1            # Windows 全量门禁
-bash .harness/constraints/gate.sh        # Linux/macOS
-```
-
-门禁：gofmt / build / lint / vet / test / cover / arch / vuln（+ R oracle 对拍，本机无 R 时自动跳过）。
-
-## 测试数据集
-
-`testdata/datasets/` 内置 8 个护理/临床真实形态数据集（详见 `testdata/README.md`），`testdata/results/` 为 CLI 真实运行输出（可人工审查）。
-
-## 路线图（未实现）
-
-- 二期 R 引擎：Shapiro-Wilk、生存分析（Cox/KM/竞争风险）、SEM/CFA、贝叶斯（brms/Stan）
-- 双因素 ANOVA、重复测量 ANOVA、Friedman（insyra 有 API，未过 R oracle 对拍，按红线不暴露）
-- 卡方拟合优度、描述统计置信区间
-- 出版级统计图（ggplot2）
-
-## 许可证
-
-[MIT](LICENSE) &copy; 2026 yn-lo
+运行 `go test ./...`。全量门禁为 Windows `.harness/constraints/gate.ps1` 或 Linux/macOS `bash .harness/constraints/gate.sh`。离线 R 标准答案始终核对，安装 Rscript 后额外执行实时对拍。
