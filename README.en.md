@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English · [Go API](https://pkg.go.dev/github.com/yn-lo/gostats/stats) · [MIT](LICENSE)
 
-Go tools for nursing and clinical research. The library and CLI provide statistical analysis, structured JSON and single-test Markdown/CSV reports. Custom metrics, editable Word tables and SVG/PNG figures are core goals on the [roadmap](.harness/specs/design/roadmap.md). These exports are still in design.
+Go tools for nursing and clinical research. The library and CLI provide statistical analysis, structured JSON and single-test Markdown/CSV reports. Use a JSON configuration to select metrics, generate editable Word tables and render SVG or PNG figures. See the [roadmap](.harness/specs/design/roadmap.md) for remaining work.
 
 ## Quick start
 
@@ -18,7 +18,17 @@ echo '{"columns":[[6.2,6.6,7.1],[8.1,8.8,9]]}' | ./gostats --test welch --report
 
 Import `github.com/yn-lo/gostats/stats` and check the error returned by `stats.Analyze(x, y)`. One-sample t and descriptive statistics are also available from Go.
 
-## Inputs and analysis
+## Publication tables and figures
+
+```sh
+./gostats --config examples/baseline.json --data examples/baseline.csv --report html --out baseline.html
+./gostats --config examples/baseline.json --data examples/baseline.csv --report docx --out baseline.docx
+./gostats --config examples/paired.json --data examples/paired.csv --report svg --out paired.svg
+```
+
+Edit [baseline.json](examples/baseline.json) or [paired.json](examples/paired.json) to select variables, group order, decimal places and summary formats. HTML previews both outputs. DOCX contains the table. PNG supports `--font` for a local TTF, TTC or OTF with the needed glyphs. Use a new output path for each export. Omit `--report` to inspect JSON results.
+
+## Single-test inputs and analysis
 
 - Supply either `columns` (one array per column) or `groups` (a map of group names to observations, sorted by name). Paired tests and correlations require two aligned columns. Empty groups, null observations, non-finite values and extra groups are rejected.
 - For CSV, use `--format auto|wide|long|table`. An all-text first row is a header. Use long for numeric group IDs without a group header. Numeric data defaults to wide. Contingency tables use rows in CSV and columns in JSON.

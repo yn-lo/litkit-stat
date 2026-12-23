@@ -1,0 +1,16 @@
+{
+  "type":"baseline",
+  "title":"表 1　两组研究对象的基线特征",
+  "subject_id":"id",
+  "group_by":"arm",
+  "group_order":["干预组","对照组"],
+  "missing":"exclude",
+  "variables":[
+    {"field":"age","label":"年龄","unit":"岁","type":"continuous","display":"{mean} ± {sd}","decimals":1,"test":"welch"},
+    {"field":"sex","label":"性别","type":"categorical","levels":["女","男"],"test":"fisher","decimals":1},
+    {"field":"score","label":"疼痛评分","unit":"分","type":"continuous","display":"{median} ({q1}, {q3})","test":"mwu","decimals":1}
+  ],
+  "columns":["overall","groups","statistic","p_value"],
+  "style":{"preset":"three_line","language":"zh-CN","p_decimals":3},
+  "plot":{"type": "boxplot", "y": "score", "title": "图 1　两组基线疼痛评分分布", "show_points": true, "result_id": "score", "preset": "color"}
+}

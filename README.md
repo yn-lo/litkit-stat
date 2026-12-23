@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md) · [Go API](https://pkg.go.dev/github.com/yn-lo/gostats/stats) · [MIT](LICENSE)
 
-面向护理与临床科研的 Go 统计分析和论文图表引擎。核心能力包括统计分析、指标自定义、论文统计表与统计图。当前可用的是纯计算库、JSON CLI 和单检验 Markdown/CSV 报告。可配置指标、Word 可编辑三线表和 SVG/PNG 图形的开发顺序及验收见[开发计划](.harness/specs/design/roadmap.md)。
+面向护理与临床科研的 Go 统计分析和论文图表引擎。核心能力包括统计分析、指标自定义、论文统计表与统计图。可通过 Go 库和 CLI 从一份配置生成可编辑 Word 三线表、HTML 预览和 SVG/PNG 图片。阶段范围和验收见[开发计划](.harness/specs/design/roadmap.md)。
 
 ## 快速开始
 
@@ -18,7 +18,20 @@ go build -o gostats.exe ./cmd/gostats
 
 作为库可用 `go get github.com/yn-lo/gostats/stats`，在 Go 代码中调用 `stats.Analyze(x, y)` 并检查返回的 error。单样本 t 和 Describe 也可通过库调用。
 
-## 输入与输出
+## 从 CSV 生成论文表图
+
+从[基线表配置](examples/baseline.json)或[干预前后配置](examples/paired.json)开始。每列的变量名对应 CSV 表头。修改 `variables[].display`、`decimals` 和 `columns` 即可自选指标、精度和列顺序。
+
+```powershell
+./gostats.exe --config examples/baseline.json --data examples/baseline.csv --report html --out baseline.html
+./gostats.exe --config examples/baseline.json --data examples/baseline.csv --report docx --out baseline.docx
+./gostats.exe --config examples/paired.json --data examples/paired.csv --report svg --out paired.svg
+./gostats.exe --config examples/paired.json --data examples/paired.csv --report png --out paired.png
+```
+
+HTML 可同时预览图表。DOCX 内为可编辑的表格，图可另行插入。`--out` 只创建新文件。中文 PNG 在 Windows 上优先使用微软雅黑，其他环境请通过 `--font` 指定含中文字形的字体。省略 `--report` 可检查原值、检验结果与表格显示值。[配置字段与指标](.harness/specs/reference/api.md#论文模式)
+
+## 单检验输入与输出
 
 - stdin 传入 `{"columns":[[1,2,3],[4,5,6]]}` 或 `{"groups":{"A":[1,2,3],"B":[4,5,6]}}`，二选一。组名按字典序排列。拒绝空组、缺失或非有限数和多余分组。
 - `--data` 读取 CSV，`--format auto|wide|long|table` 指明形态。首行全为文本视为表头。两列长表可用文本组名或 group、组名、组别、分组表头。无表头数字组名请指定 long，全数值默认宽表。配对和相关检验要求两列按行匹配。列联表 CSV 按行，JSON 按列，频数必须是非负整数。
@@ -33,6 +46,6 @@ go build -o gostats.exe ./cmd/gostats
 
 ## 设计与验证
 
-[产品设计](.harness/specs/design/feature-stats.md) · [接口与配置草案](.harness/specs/reference/api.md) · [算源矩阵](.harness/specs/reference/stat-packages.md) · [工具链](.harness/specs/conventions/process.md) · [R 对拍](.harness/constraints/oracle/README.md)
+[产品设计](.harness/specs/design/feature-stats.md) · [接口与配置](.harness/specs/reference/api.md) · [算源矩阵](.harness/specs/reference/stat-packages.md) · [工具链](.harness/specs/conventions/process.md) · [R 对拍](.harness/constraints/oracle/README.md)
 
 运行 `go test ./...`。全量门禁为 Windows `.harness/constraints/gate.ps1` 或 Linux/macOS `bash .harness/constraints/gate.sh`。离线 R 标准答案始终核对，安装 Rscript 后额外执行实时对拍。

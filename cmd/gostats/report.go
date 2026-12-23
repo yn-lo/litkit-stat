@@ -12,13 +12,15 @@ import (
 	"github.com/yn-lo/gostats/stats"
 )
 
+const jsonReport = "json"
+
 // reportFormats 合法 --report 取值。
-var reportFormats = map[string]bool{"json": true, "md": true, "csv": true}
+var reportFormats = map[string]bool{jsonReport: true, "md": true, "csv": true}
 
 // renderResult 按格式渲染单个 Result 到 w。
 func renderResult(w io.Writer, format string, r stats.Result) error {
 	switch format {
-	case "json":
+	case jsonReport:
 		return writeJSON(w, r)
 	case "md":
 		_, err := io.WriteString(w, renderMD(r))

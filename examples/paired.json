@@ -1,0 +1,9 @@
+{
+  "type":"paired",
+  "title":"表 2　两组干预前后疼痛评分与组内变化",
+  "subject_id":"id","group_by":"arm","time_by":"visit","time_order":["干预前","干预后"],
+  "variables":[{"field":"score","label":"疼痛评分","unit":"分","type":"continuous","test":"paired"}],
+  "columns":["groups","statistic","p_value","ci"],
+  "style":{"decimals":2},
+  "plot":{"type": "paired", "y": "score", "title": "图 2　干预组疼痛评分的个体变化", "arm": "干预组", "result_id": "score:干预组", "preset": "journal_bw"}
+}

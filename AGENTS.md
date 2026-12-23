@@ -6,11 +6,13 @@
 
 - 先读[产品设计](.harness/specs/design/feature-stats.md)和[开发计划与验收](.harness/specs/design/roadmap.md)。先守住统计与数据正确性，再交付指标、可编辑三线表和论文图。区分已实现与拟议接口。
 - [分层和依赖](.harness/specs/architecture/overview.md) · [边界](.harness/specs/architecture/boundaries.md) · [算源矩阵](.harness/specs/reference/stat-packages.md)
-- [Result 与 CLI、图表草案](.harness/specs/reference/api.md) · [流程](.harness/specs/conventions/process.md) · [命名](.harness/specs/conventions/naming.md) · [对拍](.harness/constraints/oracle/README.md)
+- [Result、CLI 与图表配置](.harness/specs/reference/api.md) · [流程](.harness/specs/conventions/process.md) · [命名](.harness/specs/conventions/naming.md) · [对拍](.harness/constraints/oracle/README.md)
 
 ## 技术与验证
 
 模块 `github.com/yn-lo/gostats`。Go 1.27，`stats/` 供 litkit 进程内调用，`cmd/gostats/` 使用 Cobra。Windows 运行 `.harness/constraints/gate.ps1`，Linux/macOS 运行 `bash .harness/constraints/gate.sh`。
+
+论文模式走 `dataset.Analyze → table.Build / plot.Build`。验证时用 [基线表](examples/baseline.json)和[配对表](examples/paired.json)及各自同名 CSV。修改指标或渲染后必须同时检查 JSON 原值、表格显示和图中标注，尤其是缺失分母、差值方向、p 值阈值与单位。
 
 ## 硬性规则
 
@@ -20,7 +22,7 @@
 - 拒绝无声明的缺失值、非法计数、歧义输入及静默截断。成功结果必须可编码为有限 JSON，不得用 0 填充不可计算的指标。报告和 JSON 使用相同判定。
 - Result 字段只增不改名、不删，保留统计量、组统计、效应量及有效 CI。Table、Plot 使用独立契约。指标可选可组合，图表引用同批结果，全精度计算、末端舍入。禁止解析 Note 取数或由 AI 生成统计值。
 - stats 纯计算，禁止网络、I/O、文件系统或进程依赖。数据读写只在 cmd/gostats；R 引擎只走子进程和 JSON，禁止 cgo 嵌 R。
-- CLI 默认单一结构化 JSON，无过程文本。现有 md/csv 报告及未来图表均显式请求，失败输出错误 JSON 和语义退出码。
+- CLI 默认单一结构化 JSON，无过程文本。单检验 md/csv 和配置模式 html/docx/svg/png 均显式请求，失败输出错误 JSON 和语义退出码。
 - 禁止 force push 主分支；代码中严禁 emoji。
 
 # Ponytail, lazy senior dev mode

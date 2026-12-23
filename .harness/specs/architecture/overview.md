@@ -10,15 +10,16 @@ owner: gostats-core
 
 ## 数据流与交付边界
 
-`CSV / JSON → 校验与分组 → 计算与假设决策 → Result → 显式请求的报告或图表`
+- 单检验使用 `cmd/gostats → stats → Result`，显式请求后可输出 Markdown / CSV。
+- 论文配置使用 `cmd/gostats → dataset.Analyze → stats`。同一次运行的 `dataset.Analysis` 同时提供原值、受试者对齐后的样本和检验结果，分别由 `table.Build` 与 `plot.Build` 消费。
 
-| 职责 | 当前 | 计划 |
-|---|---|---|
-| 输入 | `cmd/gostats` 解析和校验，库复核形状和数值 | 用数据集描述变量、单位、受试者、重复测量和缺失策略 |
-| 统计 | `stats` 封装[算源](../reference/stat-packages.md)，返回未舍入的 Result / Descriptives | 按变量绑定指标、方法和分析标识 |
-| 表 | 单检验 Markdown / CSV | Table 保存层级行列、合并关系、指标引用、脚注；输出 HTML / DOCX |
-| 图 | 尚无渲染接口 | Plot 绑定样本、图层、坐标轴和比较引用；输出 SVG / PNG |
-| 接入 | `cmd/gostats` 负责 I/O、版本、CLI 格式及退出码 | litkit 与 CLI 共用声明式配置及渲染数据 |
-| 验证 | 独立的 R 脚本、离线答案和 Go 测试 | 扩大随机及图表回归，验证正文、图、表的数值一致性 |
+| 职责 | 位置与约束 |
+|---|---|
+| 输入与输出 | `cmd/gostats` 负责 CSV、JSON、字体文件、输出路径、版本及错误码 |
+| 样本和指标 | `dataset` 校验设计，处理分组、缺失及配对，绑定指标、显示模板与分析 ID |
+| 统计 | `stats` 封装[算源](../reference/stat-packages.md)，返回未舍入的 Result / Descriptives |
+| 表 | `table` 根据指标和列定义构建层级行、合并表头和脚注，共用单元格生成 HTML 和 DOCX |
+| 图 | `plot` 绑定原始点、摘要及检验，生成以点为单位的版面，SVG 与 PNG 共用图元 |
+| 回归验证 | 独立 R 脚本、离线答案、Go 用例与 [CLI 合成样例](../../../examples/) |
 
-配置解析、统计计算、表图组织、排版分别演进。未来按实际交付引入 dataset、table、plot、render 包，避免提前创建空接口。模板只改变展示，不得反向触发重算。详细见[分层边界](boundaries.md)和[开发计划](../design/roadmap.md)。
+模板只改变展示。表图共用 `dataset.DisplayStyle` 和未舍入的统计量。不同进程的导出须使用相同输入、配置和版本。详细见[分层边界](boundaries.md)和[开发计划](../design/roadmap.md)。

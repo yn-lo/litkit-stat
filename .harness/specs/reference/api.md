@@ -57,32 +57,44 @@ owner: gostats-core
 - `--test` 默认 analyze，另有 ttest、welch、paired、mwu、wilcoxon、anova、kruskal、chi2、fisher、pearson、spearman、kendall、shapiro、ks。`--engine go` 默认，r 尚未接入。`--version` 列出版本。
 - `--report json` 默认输出 Result，显式 md/csv 输出单检验报告。退出 0 成功，1 内部错误，2 输入或统计量不可计算，3 引擎或算源不可用。计算失败输出 `{"error":"..."}`，不打印半份报告。
 
-## 拟议图表契约（设计预览，当前 CLI 不接收）
+## 论文模式
 
-一个分析标识绑定样本范围、组序、单位、检验、算源版本及原始 Result。Table 单元格和 Plot 标注都引用该标识。更换样式不改动 Result。导出另行请求，默认 JSON 不内嵌附件。
+`gostats --config plan.json --data study.csv --report html --out study.html`。完整配置及合成数据见 [baseline.json](../../../examples/baseline.json)、[baseline.csv](../../../examples/baseline.csv)、[paired.json](../../../examples/paired.json)、[paired.csv](../../../examples/paired.csv)。`--config` 与 `--test`、`--format` 互斥，未知配置项报错。
 
 ```json
 {
-  "type": "baseline",
-  "title": "两组患者一般资料",
-  "group_by": "group",
-  "variables": [
-    {"field":"age","label":"年龄（岁）","type":"continuous","display":"{mean} ± {sd}","decimals":1,"test":"welch"},
-    {"field":"sex","type":"categorical","display":"{count} ({percent}%)","denominator":"group_valid"}
+  "type":"baseline", "title":"表 1 基线特征", "subject_id":"id",
+  "group_by":"arm", "group_order":["干预组","对照组"], "missing":"exclude",
+  "variables":[
+    {"field":"age","type":"continuous","label":"年龄","unit":"岁","display":"{mean} ± {sd}","decimals":1,"test":"welch"},
+    {"field":"sex","type":"categorical","label":"性别","display":"{count} ({percent}%)","denominator":"group_valid"}
   ],
-  "columns":["overall","groups","statistic","p_value","effect_size"],
-  "style":{"preset":"three_line","p_decimals":3,"p_threshold":0.001,"language":"zh-CN"}
+  "columns":["overall","groups","statistic","p_value","effect:cohen_d","ci"],
+  "style":{"preset":"three_line","language":"zh-CN","p_decimals":3,"p_threshold":0.001},
+  "plot":{"type":"boxplot","y":"age","result_id":"age","show_points":true,"preset":"journal_bw"}
 }
 ```
 
-```json
-{
-  "type":"boxplot","x":"group","y":"pain_score",
-  "options":{"show_points":true,"show_median":true,"show_sample_size":true},
-  "annotations":[{"type":"p_value","result_id":"pain_comparison"}],
-  "style":{"preset":"journal_bw","width_mm":85,"height_mm":70,"dpi":600},
-  "output":["svg","png"]
-}
-```
+### 样本与指标
 
-Table 应提供标题、层级行列、单元格原值与显示值、合并范围、注释及来源。Plot 应提供图层数据引用、坐标与单位、比较方向、图例、图注和输出规格。缺指标、错类型、无效引用或比较对象不一致时返回定位错误。验收见[计划](../design/roadmap.md)。
+- `--data` 读取 UTF-8 CSV，首行是唯一非空列名。省略时 stdin 传 JSON 对象数组，例如 `[{"x":1},{"x":2}]`。数值或字符串均可，null 和去掉首尾空格后的空串记作缺失。缺字段直接报错。默认 `missing: "reject"`，选 `exclude` 按变量排除，配对时按变量排除不完整的整对。ID、组别和时间点不可缺失。
+- `type` 可选 `metrics`、`descriptive`、`baseline`、`comparison`（至少两组）或 `paired`。前四种共用独立样本模型，未声明 `subject_id` 时按行计数。声明 ID 时须唯一。`group_by` 可选，组序默认按首次出现，`group_order` 必须无重复且覆盖全部组。
+- `paired` 要求 `subject_id`、`time_by` 和两个不同的 `time_order` 值。同一 ID 跨组或重复访视报错。按 ID 对齐，按组分别给出前、后及 Δ（后减前）。仅检验组内变化，不能据此判定两组干预效果有差异。
+- `variables` 按声明顺序输出。每项须有唯一 `field` 和 `type`，可加 `label`、`display`、`decimals`、`test`。通用占位符是 `{n}`（含缺失的总人数）、`{valid}`、`{missing}`。显示精度 0–10 位，变量优先于 `style.decimals`，默认 2，计数始终为整数。原值不舍入。
+- `continuous` 可设 `unit`，默认 `{mean} ± {sd}`。也支持 `{median} ({q1}, {q3})`、`{iqr}`、`{min}`、`{max}`。分位数为经验分位数（R type 1），样本标准差至少需要两个有效观测。单个有效观测可选均值等可计算指标。
+- `categorical` 默认 `{count} ({percent}%)`。显示百分比时必须同时显示频数。`{denominator}` 默认为组内有效数，`denominator: "group_total"` 时包含缺失，检验只用实际频数。`levels` 如提供须恰好覆盖已观察分类，否则默认按名称排序。暂不支持配对分类。
+- 不指定 `test` 时只描述。连续独立组支持 `auto` / `analyze`、`ttest`、`welch`、`mwu`、`ks`、`anova`、`kruskal`，配对支持 `paired`、`wilcoxon`。分类支持 `chi2` 和 2×2 的 `fisher`。各方法沿用单检验边界。显式方法由研究者根据设计选择。
+
+### 表格与统计图
+
+- `columns` 至少含 `groups`。省略时默认显示各组，有检验时另加 `statistic`、`p_value`。可选 `overall`（独立分组）、`test`、`df`、`effect_size`（首个命名效应量）、`ci`。使用 `stat:mean1`、`effect:cohen_d` 等精确引用 `Stats` 的键或 `EffectSizes[].Type`。所有变量均无此命名指标时报错，个别行无结果用“—”，分类检验只出现在父行。
+- 三线表支持 `style.language` 为 `zh-CN`（默认）或 `en`，保留用户文字和算源检验名。表图共享 `p_decimals`（1–10，默认 3）和 `p_threshold`（默认 10 的负精度次方，可增大但须小于 1），先比较后舍入。
+- `plot` 可选，每份配置一张图。`y` 引用变量字段，`title` 指定图题。分组配对数据用 `arm` 定位某一组。`result_id` 可选，须匹配该变量的检验 ID（一般为字段名，分组配对用 `字段:组名`）。散点、直方、分类柱图不接受比较标注。
+- `boxplot` 须线到最小值和最大值，`show_points` 叠加原始点。`paired` 连接同一受试者，相同分值的点横向错开。`line` 与 `errorbar` 显示均值 ± 样本 SD，独立组折线须给出 `group_order`。`scatter` 的 `x` 为另一连续变量，按同一行取完整观测，最多四组。`bar` 通过 `level` 选择一个分类的百分比。`histogram` 默认总体，可指定 `arm`，`bins` 为 1–100，默认 10。
+- `preset` 为 `color`（默认）或 `journal_bw`。`width_mm`、`height_mm` 默认 150 × 96 mm，宽 70–400、高 60–400。`dpi` 默认 300，可设 72–1200，PNG 上限 3200 万像素。PNG 可用 `--font` 读取 TTF、TTC 或 OTF，Windows 尝试微软雅黑，否则回退 Go Regular，缺字报错。
+
+### 结果与复用
+
+`--report json` 默认输出 `analysis`（plan、groups、measures）、`table` 和可选的 `plot` 配置。`table.rows[].source` 指向 `analysis.measures[].id`。每项含序列 `series[].raw`、可选总体、分类层级与原始 `result`。JSON 不包含逐行观测和受试者 ID 值。点图、配对图和小样本仍可能反映个人观测，分享前请确认脱敏。
+
+`html` 提供表格及可选内嵌 SVG，`docx` 只含可编辑表格，`svg`、`png` 只输出图。`--out` 仅创建新文件，未指定时写 stdout，二进制输出推荐直接写文件。Go 调用方通过 `dataset.Analyze` 获得内存结果后，分别调用 `table.Build` 和 `plot.Build`。绘图所需的原始观测只在内存保留，不能通过 JSON 还原。用 `--version` 另存算源版本。

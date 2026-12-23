@@ -3,11 +3,13 @@ module github.com/yn-lo/gostats
 go 1.27.5
 
 require (
+	git.sr.ht/~sbinet/gg v0.8.0
 	github.com/HazelnutParadise/insyra v0.3.6
 	github.com/glycerine/fisherexact v0.3.6
 	github.com/go-ndarray/ndarray v0.34.0
 	github.com/go-statistics/stats v0.1.1
 	github.com/spf13/cobra v1.10.2
+	golang.org/x/image v0.48.0
 	gonum.org/v1/gonum v0.17.0
 )
 
@@ -21,6 +23,7 @@ require (
 	github.com/go-simd/floats v0.7.0 // indirect
 	github.com/go-sparse/sparse v0.3.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
+	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect

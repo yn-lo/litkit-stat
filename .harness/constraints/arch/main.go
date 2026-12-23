@@ -1,7 +1,7 @@
 // arch_check 检查 gostats 分层架构：
 //
 //  1. stats/ 必须纯计算 —— 禁止 import 网络/I/O 标准库与第三方 I/O 包
-//  2. 分层方向单向：cmd/gostats → stats/，stats/ 不得依赖 cmd/
+//  2. 分层方向单向：cmd/gostats → table / plot → dataset → stats
 //
 // 运行方式（在仓库根）：go run .harness/constraints/arch/main.go
 // 退出码：0 = 通过（无输出）；1 = 违规（只输出错误）。
@@ -56,11 +56,10 @@ func main() {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		// 只检查 src 下的源码（stats/ 与 cmd/）；oracle/ 的 .go 若存在也检查其是否被 stats 引用
-		if strings.HasPrefix(rel, "stats/") {
-			checkFile(path, rel, "stats", &violations)
-		} else if strings.HasPrefix(rel, "cmd/") {
-			checkFile(path, rel, "cmd", &violations)
+		layer, _, _ := strings.Cut(rel, "/")
+		switch layer {
+		case "stats", "dataset", "table", "plot":
+			checkFile(path, rel, layer, &violations)
 		}
 		return nil
 	})
@@ -87,6 +86,9 @@ func checkFile(absPath, rel, layer string, violations *[]string) {
 	}
 	for _, imp := range f.Imports {
 		importPath := strings.Trim(imp.Path.Value, `"`)
+		if !strings.HasSuffix(rel, "_test.go") && forbiddenLayer(layer, importPath) {
+			*violations = append(*violations, fmt.Sprintf("%s: %s 层禁止 import %q，参见 .harness/specs/architecture/boundaries.md", fset.Position(imp.Pos()), layer, importPath))
+		}
 		if layer == "stats" {
 			for _, forbid := range forbiddenStatsImports {
 				if importPath == forbid || strings.HasPrefix(importPath, forbid+"/") {
@@ -98,4 +100,16 @@ func checkFile(absPath, rel, layer string, violations *[]string) {
 			}
 		}
 	}
+}
+
+func forbiddenLayer(layer, path string) bool {
+	if path == "os" || path == "os/exec" || path == "net" || strings.HasPrefix(path, "net/") {
+		return true
+	}
+	local, ok := strings.CutPrefix(path, "github.com/yn-lo/gostats/")
+	if !ok {
+		return false
+	}
+	dep, _, _ := strings.Cut(local, "/")
+	return dep != layer && dep != "stats" && !(dep == "dataset" && (layer == "table" || layer == "plot"))
 }
