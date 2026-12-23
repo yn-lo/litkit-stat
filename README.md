@@ -31,6 +31,27 @@ go build -o gostats.exe ./cmd/gostats
 
 用 `./gostats.exe --template baseline` 获取离线 JSON 模板。`--report paper --out combined.docx` 可直接合并表图，需配置 plot。`style.preset` 可选紧凑期刊样式 `journal_compact`。HTML 可同时预览图表。DOCX 内为可编辑的表格，图可另行插入。`--out` 只创建新文件。中文 PNG 在 Windows 上优先使用微软雅黑，其他环境请通过 `--font` 指定含中文字形的字体。省略 `--report` 可检查原值、检验结果与表格显示值。[配置字段与指标](.harness/specs/reference/api.md#论文模式)
 
+## 一次生成论文材料
+
+```powershell
+./gostats.exe --template change --out plan.json
+./gostats.exe --config plan.json --data examples/paired.csv --report bundle --out report.zip
+./gostats.exe --config plan.json --data examples/paired.csv --report md --out table.md
+```
+
+解压后先查 `results.json` 的组序、样本量、方法与未舍入结果，再打开 `paper.docx` 编辑表格。`preview.html` 可在浏览器查看。压缩包还包含配置、版本、Markdown 表格和已选图形。请另行保管原始数据和字体。图中可见个体分值，分享前检查隐私。
+
+| 模板 | 合成数据 | 用途 |
+|---|---|---|
+| [baseline](examples/baseline.json) | [baseline.csv](examples/baseline.csv) | 描述、分类分母、两组检验与箱线图 |
+| [paired](examples/paired.json) | [paired.csv](examples/paired.csv) | 各组前后配对变化与连线图 |
+| [change](examples/change.json)、[forest](examples/forest.json) | paired.csv | 独立组间变化均值差与 95% CI |
+| [correlation](examples/correlation.json) | [items.csv](examples/items.csv) | Pearson 矩阵，Holm 校正 |
+| [regression](examples/regression.json) | items.csv | 含截距多元线性回归，因变量列在首位 |
+| [scale](examples/scale.json) | items.csv | Cronbach α、删题分析与 Bartlett 球形检验 |
+
+litkit 可将 `table.md` 放进手稿，`results.json` 的相对路径和分析命令写入 `.litkit/study-facts.yaml` 的 `statistical_results.source` 与 `command`。手工核对统计设计和样本范围后再标记 verified。`litkit verify table.md --type empirical --check statistics` 只检查格式。
+
 ## 单检验输入与输出
 
 - stdin 传入 `{"columns":[[1,2,3],[4,5,6]]}` 或 `{"groups":{"A":[1,2,3],"B":[4,5,6]}}`，二选一。组名按字典序排列。拒绝空组、缺失或非有限数和多余分组。

@@ -24,7 +24,6 @@ func writeJSON(w io.Writer, r stats.Result) error {
 func versionText() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "gostats %s\n", version)
-	b.WriteString("upstream:\n")
 
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
@@ -35,6 +34,7 @@ func versionText() string {
 			fmt.Fprintf(&b, "  %-22s %s\n", setting.Key, setting.Value)
 		}
 	}
+	b.WriteString("upstream:\n")
 	want := map[string]string{
 		"github.com/go-statistics/stats":     "go-statistics/stats",
 		"gonum.org/v1/gonum":                 "gonum",

@@ -28,6 +28,12 @@ Import `github.com/yn-lo/gostats/stats` and check the error returned by `stats.A
 
 Edit [baseline.json](examples/baseline.json) or [paired.json](examples/paired.json) to select variables, group order, decimal places and summary formats. HTML previews both outputs. DOCX contains the table. Use `--report paper --out combined.docx` to embed the plot. Choose `style.preset` of `journal_compact` for dense tables. Use `--template baseline` to print an editable plan. PNG supports `--font` for a local TTF, TTC or OTF with the needed glyphs. Use a new output path for each export. Omit `--report` to inspect JSON results.
 
+## Reproducible reports
+
+Run `./gostats --config examples/change.json --data examples/paired.csv --report bundle --out report.zip`. Supply `--font` for Chinese labels if needed. This exports the plan, engine versions, numerical results, Word document, HTML preview, Markdown table and any requested figure. Keep the input separately. Individual observations may be visible in the figure.
+
+The change and forest plans compare changes across groups. The paired plan tests each group separately. With `examples/items.csv` use the correlation, regression or scale plans for a Pearson matrix, ordinary least squares or internal consistency and Bartlett's sphericity test. The matrix plans require complete cases. Review assumptions and the comparison family before interpreting any p-values.
+
 ## Single-test inputs and analysis
 
 - Supply either `columns` (one array per column) or `groups` (a map of group names to observations, sorted by name). Paired tests and correlations require two aligned columns. Empty groups, null observations, non-finite values and extra groups are rejected.

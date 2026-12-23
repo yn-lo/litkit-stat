@@ -112,17 +112,6 @@ func studyRows(in io.Reader, path string) ([]study.Row, error) {
 }
 
 func (r request) render(a study.Analysis, format, fontPath string) ([]byte, error) {
-	switch r.Type {
-	case study.CorrelationMatrix, study.Regression, study.Scale, "metrics", "baseline", "descriptive", "comparison", "paired", study.Change:
-	default:
-		return nil, fmt.Errorf("未知分析类型 %q", r.Type)
-	}
-	if (r.Type == "paired" || r.Type == study.Change) != (r.TimeBy != "") {
-		return nil, fmt.Errorf("paired/change 和 time_by 必须同时配置")
-	}
-	if r.Type == "comparison" && len(a.Groups) < 2 {
-		return nil, fmt.Errorf("comparison 需要至少两组")
-	}
 	tab, err := table.Build(a, r.Options)
 	if err != nil {
 		return nil, err
@@ -202,6 +191,9 @@ func makePaper(in io.Reader, path, config, format, fontPath string) ([]byte, err
 	var r request
 	if err = decodeOne(bytes.NewReader(b), &r); err != nil {
 		return nil, fmt.Errorf("配置文件：%w", err)
+	}
+	if r.Type == "" {
+		return nil, fmt.Errorf("配置缺少 type")
 	}
 	rows, err := studyRows(in, path)
 	if err != nil {

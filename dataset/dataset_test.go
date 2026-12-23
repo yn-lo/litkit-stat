@@ -127,3 +127,40 @@ func TestListwise(t *testing.T) {
 		t.Fatal("排除缺失不能掩盖非数值")
 	}
 }
+
+func TestDeclaredDesign(t *testing.T) {
+	for _, name := range []string{"paired", "change", "bad", "comparison"} {
+		p := Plan{Type: name, Variables: []Variable{{Field: "x", Type: "continuous"}}}
+		if _, err := Analyze(p, []Row{{"x": "1"}, {"x": "2"}}); err == nil {
+			t.Errorf("错误研究设计 %s", name)
+		}
+	}
+}
+func TestChangeOrder(t *testing.T) {
+	p := Plan{Type: Change, SubjectID: "id", GroupBy: "arm", GroupOrder: []string{"A", "B"}, TimeBy: "visit", TimeOrder: []string{"pre", "post"}, Missing: "exclude", Variables: []Variable{{Field: "score", Type: "continuous", Test: "welch"}}}
+	var rows []Row
+	for i, score := range []string{"1", "3", "5", "6", ""} {
+		id := string(rune('a' + i))
+		arm := "A"
+		if i >= 2 {
+			arm = "B"
+		}
+		rows = append(rows, Row{"id": id, "arm": arm, "visit": "post", "score": score}, Row{"id": id, "arm": arm, "visit": "pre", "score": "2"})
+	}
+	a, err := Analyze(p, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := a.Measures[0]
+	if *m.Estimate != -3.5 || m.Series[1].Raw["missing"] != 1 || m.Overall.Raw["valid"] != 4 {
+		t.Fatal(m)
+	}
+	p.GroupOrder = []string{"B", "A"}
+	b, err := Analyze(p, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *b.Measures[0].Estimate != 3.5 || math.Abs(b.Measures[0].Result.P-m.Result.P) > 1e-10 {
+		t.Fatal("反转组序错误")
+	}
+}

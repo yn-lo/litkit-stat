@@ -78,7 +78,7 @@ owner: gostats-core
 ### 样本与指标
 
 - `--data` 读取 UTF-8 CSV，首行是唯一非空列名。省略时 stdin 传 JSON 对象数组，例如 `[{"x":1},{"x":2}]`。数值或字符串均可，null 和去掉首尾空格后的空串记作缺失。缺字段直接报错。默认 `missing: "reject"`，选 `exclude` 按变量排除，配对时按变量排除不完整的整对。ID、组别和时间点不可缺失。
-- `type` 可选 `metrics`、`descriptive`、`baseline`、`comparison`（至少两组）或 `paired`。前四种共用独立样本模型，未声明 `subject_id` 时按行计数。声明 ID 时须唯一。`group_by` 可选，组序默认按首次出现，`group_order` 必须无重复且覆盖全部组。
+- `type` 可选 `metrics`、`descriptive`、`baseline`、`comparison`（至少两组）或 `paired`。另有 change、correlation、regression、scale，见后文。前四种共用独立样本模型，未声明 `subject_id` 时按行计数。声明 ID 时须唯一。`group_by` 可选，组序默认按首次出现，`group_order` 必须无重复且覆盖全部组。
 - `paired` 要求 `subject_id`、`time_by` 和两个不同的 `time_order` 值。同一 ID 跨组或重复访视报错。按 ID 对齐，按组分别给出前、后及 Δ（后减前）。仅检验组内变化，不能据此判定两组干预效果有差异。
 - `variables` 按声明顺序输出。每项须有唯一 `field` 和 `type`，可加 `label`、`display`、`decimals`、`test`。通用占位符是 `{n}`（含缺失的总人数）、`{valid}`、`{missing}`。显示精度 0–10 位，变量优先于 `style.decimals`，默认 2，计数始终为整数。原值不舍入。
 - `continuous` 可设 `unit`，默认 `{mean} ± {sd}`。也支持 `{median} ({q1}, {q3})`、`{iqr}`、`{min}`、`{max}`。分位数为经验分位数（R type 1），样本标准差至少需要两个有效观测。单个有效观测可选均值等可计算指标。
@@ -95,7 +95,7 @@ owner: gostats-core
 
 ### 结果与复用
 
-`--report json` 默认输出 `analysis`（plan、groups、measures）、`table` 和可选的 `plot` 配置。`table.rows[].source` 指向 `analysis.measures[].id`。每项含序列 `series[].raw`、可选总体、分类层级与原始 `result`。JSON 不包含逐行观测和受试者 ID 值。点图、配对图和小样本仍可能反映个人观测，分享前请确认脱敏。
+`--report json` 默认输出 `analysis`（plan、groups、measures）、`table` 和可选的 `plot` 配置。常规表的 `table.rows[].source` 指向 `analysis.measures[].id`。每项含序列 `series[].raw`、可选总体、分类层级与原始 `result`。JSON 不包含逐行观测和受试者 ID 值。点图、配对图和小样本仍可能反映个人观测，分享前请确认脱敏。
 
 `html` 提供表格及可选内嵌 SVG，`docx` 只含可编辑表格，`paper` 需要 plot 并在同一 DOCX 内嵌 PNG（可用 --font），超出版心会报错，`svg`、`png` 只输出图。`--out` 仅创建新文件，未指定时写 stdout，二进制输出推荐直接写文件。Go 调用方通过 `dataset.Analyze` 获得内存结果后，分别调用 `table.Build` 和 `plot.Build`。绘图所需的原始观测只在内存保留，不能通过 JSON 还原。用 `--version` 另存算源版本。
 

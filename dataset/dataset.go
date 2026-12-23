@@ -204,11 +204,12 @@ func Analyze(p Plan, rows []Row) (Analysis, error) {
 	if err := p.validate(); err != nil {
 		return Analysis{}, err
 	}
-	if p.Type == Change && (p.TimeBy == "" || len(p.GroupOrder) != 2 || p.GroupBy == "") {
-		return Analysis{}, fmt.Errorf("change 须指定时间点和两组的 group_order")
-	}
+
 	people, groups, err := p.index(rows)
 	if err != nil {
+		return Analysis{}, err
+	}
+	if err = p.design(len(groups)); err != nil {
 		return Analysis{}, err
 	}
 	a := Analysis{Plan: p, Groups: groups}
@@ -430,4 +431,25 @@ func (p Plan) visits(v Variable, people []subject, groups []string, rows []Row) 
 		return p.change(v, people, groups, rows)
 	}
 	return p.paired(v, people, groups, rows)
+}
+
+// 空类型仅兼容原有 Go 调用方，此时通过时间字段识别配对设计。
+func (p Plan) design(groups int) error {
+	switch p.Type {
+	case "":
+		return nil
+	case CorrelationMatrix, Regression, Scale, "metrics", "baseline", "descriptive", "comparison", "paired", Change:
+	default:
+		return fmt.Errorf("未知分析类型 %q", p.Type)
+	}
+	if (p.Type == "paired" || p.Type == Change) != (p.TimeBy != "") {
+		return fmt.Errorf("paired/change 和 time_by 必须同时配置")
+	}
+	if p.Type == Change && (len(p.GroupOrder) != 2 || p.GroupBy == "") {
+		return fmt.Errorf("change 须指定两组的 group_order")
+	}
+	if p.Type == "comparison" && groups < 2 {
+		return fmt.Errorf("comparison 需要至少两组")
+	}
+	return nil
 }
