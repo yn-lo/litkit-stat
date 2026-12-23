@@ -19,6 +19,8 @@ type Row map[string]string
 
 // Plan 定义样本范围、分组和可选的两个配对时间点。
 type Plan struct {
+	Type       string     `json:"type,omitempty"`
+	Adjust     string     `json:"adjust,omitempty"`
 	SubjectID  string     `json:"subject_id,omitempty"`
 	GroupBy    string     `json:"group_by,omitempty"`
 	GroupOrder []string   `json:"group_order,omitempty"`
@@ -51,6 +53,8 @@ type Analysis struct {
 // Measure 表示一个变量的组间比较，或某一组内的配对比较。
 type Measure struct {
 	pairedDesign bool
+	AdjustedP    *float64 `json:"adjusted_p,omitempty"`
+	Estimate     *float64 `json:"estimate,omitempty"`
 	Variable
 	ID      string        `json:"id"`
 	Arm     string        `json:"arm,omitempty"`
@@ -195,6 +199,9 @@ func Analyze(p Plan, rows []Row) (Analysis, error) {
 	if err := p.validate(); err != nil {
 		return Analysis{}, err
 	}
+	if p.Type == Change && (p.TimeBy == "" || len(p.GroupOrder) != 2 || p.GroupBy == "") {
+		return Analysis{}, fmt.Errorf("change 须指定时间点和两组的 group_order")
+	}
 	people, groups, err := p.index(rows)
 	if err != nil {
 		return Analysis{}, err
@@ -206,6 +213,11 @@ func Analyze(p Plan, rows []Row) (Analysis, error) {
 			return Analysis{}, fmt.Errorf("%s：%w", v.Field, err)
 		}
 		a.Measures = append(a.Measures, ms...)
+	}
+	if p.Adjust != "" {
+		if err := a.adjust(); err != nil {
+			return Analysis{}, err
+		}
 	}
 	return a, nil
 }
@@ -245,7 +257,7 @@ func (p Plan) measure(v Variable, people []subject, groups []string, rows []Row)
 		return nil, fmt.Errorf("type 需要 continuous 或 categorical")
 	}
 	if p.TimeBy != "" {
-		return p.paired(v, people, groups, rows)
+		return p.visits(v, people, groups, rows)
 	}
 	m, err := p.independent(v, people, groups, rows)
 	if err != nil {
@@ -354,6 +366,7 @@ func (p Plan) paired(v Variable, people []subject, groups []string, rows []Row) 
 				continue
 			}
 			for j, x := range values {
+				m.Series[j].Rows = append(m.Series[j].Rows, person.visits[0])
 				m.Series[j].Values = append(m.Series[j].Values, x)
 			}
 		}
@@ -396,4 +409,11 @@ func pair(person subject, rows []Row, key string) ([3]float64, bool, error) {
 		return values, false, fmt.Errorf("配对差值超出范围")
 	}
 	return values, complete, nil
+}
+
+func (p Plan) visits(v Variable, people []subject, groups []string, rows []Row) ([]Measure, error) {
+	if p.Type == Change {
+		return p.change(v, people, groups, rows)
+	}
+	return p.paired(v, people, groups, rows)
 }

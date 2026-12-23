@@ -208,3 +208,65 @@ func (s DisplayStyle) PValue(p float64) string {
 	}
 	return strconv.FormatFloat(p, 'f', digits, 64)
 }
+
+// Change 指定两组完整配对变化量的独立比较。
+const Change = "change"
+
+func (p Plan) change(v Variable, people []subject, groups []string, rows []Row) ([]Measure, error) {
+	if v.Test != "welch" && v.Test != "ttest" {
+		return nil, fmt.Errorf("两组均值变化比较须显式指定 welch 或 ttest")
+	}
+	within := v
+	within.Test = ""
+	pairs, err := p.paired(within, people, groups, rows)
+	if err != nil {
+		return nil, err
+	}
+	m := Measure{Variable: v, ID: v.Field}
+	m.Label = "Δ " + m.Label
+	overall := Series{}
+	total := 0
+	for _, arm := range pairs {
+		g := arm.Series[2]
+		g.Name = arm.Arm
+		m.Series = append(m.Series, g)
+		total += int(g.Raw["n"])
+		overall.Values = append(overall.Values, g.Values...)
+	}
+	if err = m.summarize(&overall, total, nil); err != nil {
+		return nil, err
+	}
+	m.Overall = &overall
+	if err = m.compare(); err != nil {
+		return nil, err
+	}
+	diff := m.Series[0].Raw["mean"] - m.Series[1].Raw["mean"]
+	if math.IsInf(diff, 0) {
+		return nil, stats.ErrInvalidData
+	}
+	m.Estimate = &diff
+	return []Measure{m}, nil
+}
+
+func (a *Analysis) adjust() error {
+	var ps []float64
+	for _, m := range a.Measures {
+		if m.Result != nil {
+			ps = append(ps, m.Result.P)
+		}
+	}
+	if len(ps) < 2 {
+		return fmt.Errorf("adjust 至少需要两个检验")
+	}
+	adj, err := stats.AdjustPValues(ps, a.Plan.Adjust)
+	if err != nil {
+		return err
+	}
+	for i, m := range a.Measures {
+		if m.Result != nil {
+			a.Measures[i].AdjustedP = &adj[0]
+			adj = adj[1:]
+		}
+	}
+	return nil
+}

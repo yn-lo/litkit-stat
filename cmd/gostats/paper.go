@@ -24,7 +24,6 @@ type request struct {
 	study.Plan
 	table.Options
 	Plot *plot.Spec `json:"plot,omitempty"`
-	Type string     `json:"type"`
 }
 
 func decodeOne(source io.Reader, target any) error {
@@ -103,12 +102,12 @@ func studyRows(in io.Reader, path string) ([]study.Row, error) {
 
 func (r request) render(a study.Analysis, format, fontPath string) ([]byte, error) {
 	switch r.Type {
-	case "metrics", "baseline", "descriptive", "comparison", "paired":
+	case "metrics", "baseline", "descriptive", "comparison", "paired", study.Change:
 	default:
 		return nil, fmt.Errorf("未知分析类型 %q", r.Type)
 	}
-	if (r.Type == "paired") != (r.TimeBy != "") {
-		return nil, fmt.Errorf("paired 和 time_by 必须同时配置")
+	if (r.Type == "paired" || r.Type == study.Change) != (r.TimeBy != "") {
+		return nil, fmt.Errorf("paired/change 和 time_by 必须同时配置")
 	}
 	if r.Type == "comparison" && len(a.Groups) < 2 {
 		return nil, fmt.Errorf("comparison 需要至少两组")

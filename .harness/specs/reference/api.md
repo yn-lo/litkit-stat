@@ -98,3 +98,9 @@ owner: gostats-core
 `--report json` 默认输出 `analysis`（plan、groups、measures）、`table` 和可选的 `plot` 配置。`table.rows[].source` 指向 `analysis.measures[].id`。每项含序列 `series[].raw`、可选总体、分类层级与原始 `result`。JSON 不包含逐行观测和受试者 ID 值。点图、配对图和小样本仍可能反映个人观测，分享前请确认脱敏。
 
 `html` 提供表格及可选内嵌 SVG，`docx` 只含可编辑表格，`paper` 需要 plot 并在同一 DOCX 内嵌 PNG（可用 --font），超出版心会报错，`svg`、`png` 只输出图。`--out` 仅创建新文件，未指定时写 stdout，二进制输出推荐直接写文件。Go 调用方通过 `dataset.Analyze` 获得内存结果后，分别调用 `table.Build` 和 `plot.Build`。绘图所需的原始观测只在内存保留，不能通过 JSON 还原。用 `--version` 另存算源版本。
+
+### 变化量及多重比较
+
+`type: "change"` 使用 [change.json](../../../examples/change.json) 和 [paired.csv](../../../examples/paired.csv)。指定两个时间点和两组的顺序。仅纳入每个指标的完整配对，Δ 为后减前，`estimate` 列是第一组 Δ 均值减第二组 Δ 均值。显式指定 `welch` 或 `ttest`。该分析比较未调整的变化量，不能代替协变量调整或复杂纵向模型。
+
+可在顶层指定 `adjust` 为 `holm`、`bonferroni` 或 `BH`。同一配置的所有有效检验构成一个预先定义的检验族，至少两个。保留原始 Result.P，另存 `adjusted_p`，表格追加校正列，图上使用注明方法的校正值。区间仍为单项 95% CI。BH 需考虑检验间的依赖条件。

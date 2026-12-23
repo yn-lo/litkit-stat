@@ -136,3 +136,38 @@ func TestTemplate(t *testing.T) {
 		t.Fatal("非法模板")
 	}
 }
+
+func TestOracleChange(t *testing.T) {
+	out, err := runCLI(t, "", "--config", "../../examples/change.json", "--data", "../../examples/paired.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Analysis struct {
+			Measures []struct {
+				Result struct {
+					P, DoF float64
+					CI     [2]float64
+				}
+			}
+		}
+	}
+	if err = json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	r := doc.Analysis.Measures[0].Result
+	if r.P < .00228706722 || r.P > .00228706723 || r.DoF < 13.15171 || r.DoF > 13.15172 || r.CI[0] > -3.14436 || r.CI[1] < -.85564 || !strings.Contains(out, "-2.000") {
+		t.Fatal(r)
+	}
+}
+func TestAdjustmentAgreement(t *testing.T) {
+	cfg := `{"type":"comparison","group_by":"g","adjust":"holm","variables":[{"field":"x","type":"continuous","test":"welch"},{"field":"y","type":"continuous","test":"welch"}],"plot":{"type":"boxplot","y":"x","result_id":"x"}}`
+	path := filepath.Join(t.TempDir(), "cfg.json")
+	if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, `[{"g":"A","x":1,"y":1},{"g":"A","x":2,"y":2},{"g":"B","x":5,"y":5},{"g":"B","x":6,"y":6}]`, "--config", path, "--report", "html")
+	if err != nil || strings.Count(out, "0.060") != 3 || !strings.Contains(out, "holm") {
+		t.Error("校正值应在表格和图中一致", err)
+	}
+}

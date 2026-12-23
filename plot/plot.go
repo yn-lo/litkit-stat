@@ -50,7 +50,7 @@ const (
 )
 
 func (s Spec) validate(a dataset.Analysis) error {
-	isPair := a.Plan.TimeBy != ""
+	isPair := a.Plan.TimeBy != "" && a.Plan.Type != dataset.Change
 	if err := s.Style.Validate(); err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func (s Spec) matches(m dataset.Measure) bool {
 }
 
 func (s Spec) selectData(a dataset.Analysis) (dataset.Measure, error) {
-	isPair := a.Plan.TimeBy != ""
+	isPair := a.Plan.TimeBy != "" && a.Plan.Type != dataset.Change
 	arm := s.Arm
 	if !isPair && s.Type == histogram {
 		arm = ""
@@ -177,12 +177,18 @@ func Build(a dataset.Analysis, s Spec) (Plot, error) {
 	}
 	p.text(11, 33, caption, 9, 0)
 	if s.ResultID != "" {
-		value := s.Style.PValue(m.Result.P)
+		v := m.Result.P
+		prefix := ""
+		if m.AdjustedP != nil {
+			v = *m.AdjustedP
+			prefix = a.Plan.Adjust + " "
+		}
+		value := s.Style.PValue(v)
 		label := "p = " + value
 		if strings.HasPrefix(value, "<") {
 			label = "p < " + value[1:]
 		}
-		label = m.Result.Test + "   " + label
+		label = m.Result.Test + "   " + prefix + label
 		p.text(p.w-12, 33, label, 9, 1)
 	}
 	switch s.Type {

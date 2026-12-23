@@ -46,11 +46,13 @@ type Row struct {
 }
 
 const (
-	compact    = "journal_compact"
-	colGroups  = "groups"
-	colOverall = "overall"
-	colP       = "p_value"
-	empty      = "—"
+	compact     = "journal_compact"
+	colGroups   = "groups"
+	colOverall  = "overall"
+	colAdjusted = "adjusted_p"
+	colEstimate = "estimate"
+	colP        = "p_value"
+	empty       = "—"
 )
 
 func (s Style) validate() error {
@@ -92,7 +94,18 @@ func Build(a dataset.Analysis, o Options) (Table, error) {
 	if t.Title == "" {
 		t.Title = s.Text("统计结果", "Statistical summary")
 	}
-	paired := a.Plan.TimeBy != ""
+	if a.Plan.Adjust != "" {
+		if !slices.Contains(o.Columns, colAdjusted) {
+			o.Columns = append(slices.Clone(o.Columns), colAdjusted)
+		}
+		t.Notes = append(t.Notes, s.Text("校正范围为本表全部检验，区间未校正", "Adjustment across all tests in this table, unadjusted intervals")+" ("+a.Plan.Adjust+")")
+	} else if slices.Contains(o.Columns, colAdjusted) {
+		return Table{}, fmt.Errorf("adjusted_p 需要 adjust")
+	}
+	if a.Plan.Type == dataset.Change {
+		t.Notes = append(t.Notes, s.Text("Δ 为后减前，组间均值差方向", "Δ = second minus first. Group contrast")+" "+a.Groups[0]+" − "+a.Groups[1])
+	}
+	paired := a.Plan.TimeBy != "" && a.Plan.Type != dataset.Change
 	if paired {
 		t.BandTitle = s.Text("配对测量", "Paired measurements")
 		t.Notes = append(t.Notes, s.Text("Δ 为后减前，检验仅比较组内配对变化。", "Δ = second minus first. Tests compare within-group pairs."))
@@ -131,7 +144,10 @@ func (t Table) validateText() error {
 func (t *Table) headers(measures []dataset.Measure, o Options, paired bool) error {
 	m := measures[0]
 	s := o.Style
-	names := map[string]string{colOverall: s.Text("总体", "Overall"), "statistic": s.Text("统计量", "Statistic"), colP: "P", "effect_size": s.Text("效应量", "Effect size"), "ci": "95% CI", "test": s.Text("检验", "Test"), "df": "df"}
+	names := map[string]string{colAdjusted: s.Text("校正 P", "Adjusted P"), colOverall: s.Text("总体", "Overall"), "statistic": s.Text("统计量", "Statistic"), colP: "P", "effect_size": s.Text("效应量", "Effect size"), "ci": "95% CI", "test": s.Text("检验", "Test"), "df": "df"}
+	if slices.ContainsFunc(measures, func(m dataset.Measure) bool { return m.Estimate != nil }) {
+		names[colEstimate] = s.Text("均值差", "Mean difference")
+	}
 	for i, col := range o.Columns {
 		if slices.Contains(o.Columns[:i], col) {
 			return fmt.Errorf("列重复 %q", col)
@@ -203,7 +219,7 @@ func (t *Table) add(m dataset.Measure, o Options, paired bool) error {
 			default:
 				text := ""
 				if !row.Detail {
-					text = s.result(col, m.Result)
+					text = s.result(col, m)
 				}
 				row.Cells = append(row.Cells, text)
 			}
@@ -279,7 +295,8 @@ func summary(m dataset.Measure, g dataset.Series, level, digits int) (string, er
 	return dataset.Format(m.Display, raw, digits)
 }
 
-func (s Style) result(col string, r *stats.Result) string {
+func (s Style) result(col string, m dataset.Measure) string {
+	r := m.Result
 	if r == nil {
 		return empty
 	}
@@ -287,6 +304,14 @@ func (s Style) result(col string, r *stats.Result) string {
 		return fmt.Sprintf("%.3f", v)
 	}
 	switch col {
+	case colAdjusted:
+		if m.AdjustedP != nil {
+			return s.PValue(*m.AdjustedP)
+		}
+	case colEstimate:
+		if m.Estimate != nil {
+			return fmt.Sprintf("%.3f", *m.Estimate)
+		}
 	case colP:
 		return s.PValue(r.P)
 	case "statistic":

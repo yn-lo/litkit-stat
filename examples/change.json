@@ -1,0 +1,9 @@
+{
+  "type":"change","title":"表 3　两组疼痛评分变化量比较",
+  "subject_id":"id","group_by":"arm","group_order":["干预组","对照组"],
+  "time_by":"visit","time_order":["干预前","干预后"],
+  "variables":[{"field":"score","label":"疼痛评分","unit":"分","type":"continuous","test":"welch"}],
+  "columns":["groups","estimate","ci","statistic","p_value"],
+  "style":{"preset":"journal_compact"},
+  "plot":{"type":"boxplot","y":"score","title":"图 3　两组疼痛评分变化量分布","show_points":true,"result_id":"score"}
+}

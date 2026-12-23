@@ -21,3 +21,9 @@ owner: gostats-core
 | 描述 | [gonum/stat](https://pkg.go.dev/gonum.org/v1/gonum@v0.17.0/stat) | 样本 SD、经验分位数（R type 1），至少 2 个值 |
 
 Lilliefors 暂无验证通过的纯 Go 算源，保留调用签名并报错，不以其他检验冒名代替。go-moremath、montanaflynn 不作为直接依赖。R 参考脚本仅用于[数值验证](../../constraints/oracle/README.md)。
+
+## 分析扩展
+
+固定版本 [insyra/stats v0.3.6](https://pkg.go.dev/github.com/HazelnutParadise/insyra@v0.3.6/stats) 的 AdjustPValues（Holm、Bonferroni、BH）、LinearRegression（含截距 OLS）、CronbachAlpha（原始、标准化、Feldt 区间及条目统计）、BartlettSphericity（球形检验）。变动量的 Welch/Student 检验复用既有算源。没有上游残差自由度字段时不自行推导。
+
+[扩展 R 核对](../../constraints/oracle/extended.R) 使用 t.test、p.adjust、lm、cor 和可选 psych。[Python 独立参考](../../constraints/oracle/extended.py) 使用 statsmodels、Pingouin 和 factor_analyzer。固定测试见 stats/model_test.go 与 cmd/gostats/paper_test.go。矩阵样本须多于列数，无常量及完全线性相关列。含截距矩阵的条件数超过 10¹² 时保守拒绝。
