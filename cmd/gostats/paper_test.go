@@ -193,3 +193,79 @@ func TestForest(t *testing.T) {
 		t.Error("缺少变化差、CI 或组序", err)
 	}
 }
+
+func TestBundle(t *testing.T) {
+	cfg := `{"type":"descriptive","subject_id":"id","style":{"language":"en"},"variables":[{"field":"x","label":"a|<b>","type":"continuous"}],"plot":{"type":"boxplot","y":"x"}}`
+	path := filepath.Join(t.TempDir(), "p.json")
+	if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data := `[{"id":"private1","x":2},{"id":"private2","x":4}]`
+	args := []string{"--config", path, "--report", "bundle"}
+	out, err := runCLI(t, data, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader([]byte(out)), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range z.File {
+		r, e := f.Open()
+		if e != nil {
+			t.Fatal(e)
+		}
+		b, e := io.ReadAll(r)
+		r.Close()
+		if e != nil {
+			t.Fatal(e)
+		}
+		files[f.Name] = string(b)
+		if bytes.Contains(b, []byte("private1")) {
+			t.Fatal(f.Name)
+		}
+	}
+	for _, key := range []string{"config.json", "results.json", "version.txt", "table.md", "paper.docx", "figure.svg", "figure.png", "preview.html"} {
+		if files[key] == "" {
+			t.Error(key)
+		}
+	}
+	if !strings.Contains(files["table.md"], `a\|&lt;b&gt;`) || !strings.Contains(files["table.md"], "3.00 ± 1.41") {
+		t.Error(files["table.md"])
+	}
+	if err = os.WriteFile(path, []byte(files["config.json"]), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := runCLI(t, data, args[:2]...)
+	if err != nil || strings.TrimSpace(replay) != strings.TrimSpace(files["results.json"]) {
+		t.Error("结果不可复现", err)
+	}
+}
+
+func TestRejectAmbiguousJSON(t *testing.T) {
+	if _, err := parseJSON([]byte(`{"groups":{"a":[1,2],"a":[2,3],"b":[1,2]}}`)); err == nil {
+		t.Error("重复组名")
+	}
+	var r request
+	if err := decodeOne(strings.NewReader(`{"type":"paired","type":"baseline"}`), &r); err == nil {
+		t.Error("重复配置")
+	}
+	if _, err := studyRows(strings.NewReader(`[{"x":1,"x":2}]`), ""); err == nil {
+		t.Error("重复观测")
+	}
+	if _, err := csvRows([]byte("x\n\xff\n")); err == nil {
+		t.Error("非法编码")
+	}
+}
+func TestTemplateToFile(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "plan.json")
+	out, err := runCLI(t, "", "--template", "baseline", "--out", dest)
+	if err != nil || out != "" {
+		t.Fatal(err)
+	}
+	b, e := os.ReadFile(dest)
+	if e != nil || !json.Valid(b) {
+		t.Fatal(e)
+	}
+}

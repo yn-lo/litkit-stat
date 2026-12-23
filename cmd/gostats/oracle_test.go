@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/yn-lo/gostats/stats"
@@ -75,4 +76,53 @@ func compareOracle(t *testing.T, data []byte) {
 	if len(inputs) != 0 {
 		t.Errorf("缺失 R 答案 %v", inputs)
 	}
+}
+
+func TestOracleRandom(t *testing.T) {
+	const dir = "../../.harness/constraints/oracle/"
+	data, err := os.ReadFile(dir + "random.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(t *testing.T, b []byte) {
+		t.Helper()
+		rows, err := csv.NewReader(bytes.NewReader(b)).ReadAll()
+		if err != nil || len(rows) != 72 {
+			t.Fatal(len(rows), err)
+		}
+		seen := map[string]bool{}
+		for i, row := range rows {
+			if len(row) != 8 || row[0] != []string{"welch", "paired", "pearson"}[i%3] || seen[row[0]+row[1]] {
+				t.Fatalf("第 %d 行基线格式错误或重复", i+1)
+			}
+			seen[row[0]+row[1]] = true
+			input := `{"columns":[[` + strings.ReplaceAll(row[1], " ", ",") + "],[" + strings.ReplaceAll(row[2], " ", ",") + "]]}"
+			out, err := runCLI(t, input, "--test", row[0])
+			if err != nil {
+				t.Fatal(i, err)
+			}
+			var r stats.Result
+			if err = json.Unmarshal([]byte(out), &r); err != nil || r.CI == nil {
+				t.Fatal(i, err)
+			}
+			for k, x := range []float64{r.Statistic, r.P, r.DoF, r.CI[0], r.CI[1]} {
+				want, err := strconv.ParseFloat(row[k+3], 64)
+				if err != nil || math.IsNaN(want) || math.IsInf(want, 0) || math.Abs(x-want) > 1e-12+1e-7*math.Abs(want) {
+					t.Errorf("%d %s %d got %.12g want %.12g", i, row[0], k, x, want)
+				}
+			}
+		}
+	}
+	check(t, data)
+	t.Run("live", func(t *testing.T) {
+		path, e := exec.LookPath("Rscript")
+		if e != nil {
+			t.Skip("未安装 Rscript")
+		}
+		b, e := exec.Command(path, "--vanilla", dir+"random.R").Output()
+		if e != nil {
+			t.Fatal(e)
+		}
+		check(t, b)
+	})
 }

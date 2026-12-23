@@ -5,5 +5,5 @@ import "embed"
 
 // Templates 仅含已提交的方案文件。
 //
-//go:embed *.json
+//go:embed baseline.json paired.json change.json forest.json scale.json regression.json correlation.json
 var Templates embed.FS

@@ -1,0 +1,25 @@
+name: gostats
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - run: Rscript --version
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.harness/constraints/gate.ps1
+      - if: runner.os != 'Windows'
+        run: bash .harness/constraints/gate.sh

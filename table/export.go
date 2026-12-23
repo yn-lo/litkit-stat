@@ -243,3 +243,30 @@ func (t Table) pack(drawing string, data []byte) ([]byte, error) {
 	}
 	return b.Bytes(), nil
 }
+
+// Markdown 输出可供 litkit 手稿引用的表格，渲染值与 Word 共用。
+func (t Table) Markdown() []byte {
+	var b strings.Builder
+	safe := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\\", "\\\\", "|", "\\|", "*", "\\*", "_", "\\_", "[", "\\[", "]", "\\]", "\x60", "\\\x60")
+	row := func(cells []string) {
+		b.WriteString("|")
+		for _, v := range cells {
+			b.WriteString(" " + safe.Replace(v) + " |")
+		}
+		b.WriteByte('\n')
+	}
+	b.WriteString("**" + safe.Replace(t.Title) + "**\n\n")
+	row(t.Headers)
+	b.WriteString("| :--- |" + strings.Repeat(" ---: |", len(t.Headers)-1) + "\n")
+	for _, r := range t.Rows {
+		label := r.Label
+		if r.Detail {
+			label = "　" + label
+		}
+		row(append([]string{label}, r.Cells...))
+	}
+	for _, note := range t.Notes {
+		b.WriteString("\n" + safe.Replace(note) + "\n")
+	}
+	return []byte(b.String())
+}

@@ -1,15 +1,18 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	study "github.com/yn-lo/gostats/dataset"
@@ -18,6 +21,7 @@ import (
 )
 
 const pngFormat = "png"
+const bundle = "bundle"
 const combined = "paper"
 
 type request struct {
@@ -27,19 +31,26 @@ type request struct {
 }
 
 func decodeOne(source io.Reader, target any) error {
-	d := json.NewDecoder(source)
+	raw, err := io.ReadAll(source)
+	if err != nil {
+		return err
+	}
+	if !jsontext.Value(raw).IsValid() {
+		return fmt.Errorf("JSON 非法或包含重复键")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	d.DisallowUnknownFields()
 	if err := d.Decode(target); err != nil {
 		return err
 	}
-	if d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("JSON 后有额外内容")
-	}
 	return nil
 }
 
 func csvRows(data []byte) ([]study.Row, error) {
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("CSV 需要 UTF-8 编码")
+	}
 	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data), "\ufeff"))).ReadAll()
 	if err != nil {
 		return nil, err
@@ -116,8 +127,8 @@ func (r request) render(a study.Analysis, format, fontPath string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	if fontPath != "" && format != pngFormat && format != combined {
-		return nil, fmt.Errorf("--font 只用于 PNG 或合并 Word")
+	if fontPath != "" && format != pngFormat && format != combined && (format != bundle || r.Plot == nil) {
+		return nil, fmt.Errorf("--font 需要 PNG 或包含图形的 Word、归档包")
 	}
 	var figure plot.Plot
 	if r.Plot != nil {
@@ -134,6 +145,10 @@ func (r request) render(a study.Analysis, format, fontPath string) ([]byte, erro
 
 func (r request) export(a study.Analysis, tab table.Table, figure plot.Plot, format, fontPath string) ([]byte, error) {
 	switch format {
+	case bundle:
+		return r.archive(a, tab, figure, fontPath)
+	case "md":
+		return tab.Markdown(), nil
 	case jsonReport:
 		return json.Marshal(struct {
 			Analysis study.Analysis `json:"analysis"`
@@ -155,8 +170,15 @@ func (r request) export(a study.Analysis, tab table.Table, figure plot.Plot, for
 		var err error
 		if fontPath != "" {
 			data, err = readFile(fontPath)
-		} else if runtime.GOOS == "windows" {
-			data, _ = readFile(filepath.Join(os.Getenv("SystemRoot"), "Fonts", "msyh.ttc"))
+		} else {
+			switch runtime.GOOS {
+			case "windows":
+				data, _ = readFile(filepath.Join(os.Getenv("SystemRoot"), "Fonts", "msyh.ttc"))
+			case "linux":
+				data, _ = readFile("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+			case "darwin":
+				data, _ = readFile("/System/Library/Fonts/PingFang.ttc")
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -168,7 +190,7 @@ func (r request) export(a study.Analysis, tab table.Table, figure plot.Plot, for
 		spec := figure.Specification()
 		return tab.DOCXWithPNG(img, spec.WidthMM, spec.HeightMM, spec.Title)
 	default:
-		return nil, fmt.Errorf("配置模式支持 json、html、docx、paper、svg、png")
+		return nil, fmt.Errorf("配置模式支持 json、md、html、docx、paper、svg、png、bundle")
 	}
 }
 
@@ -200,8 +222,12 @@ func paperCommand(cmd *cobra.Command, path, config, format, out, fontPath string
 	if format == jsonReport {
 		data = append(data, '\n')
 	}
+	return writeOutput(cmd.OutOrStdout(), out, data)
+}
+
+func writeOutput(w io.Writer, out string, data []byte) error {
 	if out == "" {
-		_, err = cmd.OutOrStdout().Write(data)
+		_, err := w.Write(data)
 		return err
 	}
 	// 仅创建用户指定的新文件，不覆盖原始数据或过去的研究结果。
@@ -215,4 +241,56 @@ func paperCommand(cmd *cobra.Command, path, config, format, out, fontPath string
 		return writeErr
 	}
 	return closeErr
+}
+
+// archive 复用同一批样本、统计量和图元，不打包输入行与字体文件。
+func (r request) archive(a study.Analysis, t table.Table, fig plot.Plot, fontPath string) ([]byte, error) {
+	config, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	results, err := r.export(a, t, fig, jsonReport, "")
+	if err != nil {
+		return nil, err
+	}
+	preview, err := r.export(a, t, fig, "html", "")
+	if err != nil {
+		return nil, err
+	}
+	type part struct {
+		name string
+		data []byte
+	}
+	files := []part{{"config.json", config}, {"results.json", results}, {"version.txt", []byte(versionText())}, {"preview.html", preview}, {"table.md", t.Markdown()}}
+	var doc []byte
+	if r.Plot == nil {
+		doc, err = t.DOCX()
+	} else {
+		img, e := r.export(a, t, fig, pngFormat, fontPath)
+		if e != nil {
+			return nil, e
+		}
+		files = append(files, part{"figure.png", img}, part{"figure.svg", fig.SVG()})
+		spec := fig.Specification()
+		doc, err = t.DOCXWithPNG(img, spec.WidthMM, spec.HeightMM, spec.Title)
+	}
+	if err != nil {
+		return nil, err
+	}
+	files = append(files, part{"paper.docx", doc})
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for _, item := range files {
+		f, e := z.Create(item.name)
+		if e != nil {
+			return nil, e
+		}
+		if _, e = f.Write(item.data); e != nil {
+			return nil, e
+		}
+	}
+	if err = z.Close(); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }

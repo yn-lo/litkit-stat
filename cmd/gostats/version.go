@@ -12,7 +12,7 @@ import (
 )
 
 // version 是 gostats 自身版本（semver；发布时随 tag 更新）。
-const version = "0.1.1-dev"
+const version = "0.6.0-dev"
 
 // writeJSON 输出 Result 的结构化 JSON（协议唯一产物）。
 func writeJSON(w io.Writer, r stats.Result) error {
@@ -29,6 +29,11 @@ func versionText() string {
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return b.String()
+	}
+	for _, setting := range bi.Settings {
+		if setting.Key == "vcs.revision" || setting.Key == "vcs.modified" {
+			fmt.Fprintf(&b, "  %-22s %s\n", setting.Key, setting.Value)
+		}
 	}
 	want := map[string]string{
 		"github.com/go-statistics/stats":     "go-statistics/stats",

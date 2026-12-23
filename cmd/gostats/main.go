@@ -53,7 +53,7 @@ func newRootCmd() *cobra.Command {
 		Short: "护理/临床科研统计检验 CLI（JSON stdin/stdout）",
 		Long: `gostats 护理/临床科研统计检验 CLI（JSON stdin/stdout，AI/工具可直接消费）。
 
-论文模式：--config 计划.json --data 带表头.csv --report json|html|docx|paper|svg|png [--out 新文件]
+论文模式：--config 计划.json --data 带表头.csv --report json|md|html|docx|paper|svg|png|bundle [--out 新文件]
   不提供 --data 时从 stdin 读取 JSON 对象数组。配置模式不能混用 --test/--format。
 
 单检验输入（二选一）：
@@ -113,15 +113,7 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 				return ErrEngineR
 			}
 			if template != "" {
-				if cmd.Flags().NFlag() != 1 {
-					return fmt.Errorf("%w：--template 独立使用", errBadInput)
-				}
-				b, err := examples.Templates.ReadFile(template + ".json")
-				if err != nil {
-					return fmt.Errorf("%w：未知模板", errBadInput)
-				}
-				_, err = cmd.OutOrStdout().Write(b)
-				return err
+				return emitTemplate(cmd, template, out)
 			}
 			if config != "" {
 				if cmd.Flags().Changed("test") || cmd.Flags().Changed("format") {
@@ -157,7 +149,7 @@ md/csv 走 stdout（可重定向落盘），不生成文件；--engine r 为二�
 	cmd.Flags().StringVar(&dataPath, "data", "", "数据文件路径（CSV）；缺省从 stdin 读 JSON")
 	cmd.Flags().StringVar(&testName, "test", "", "检验名（缺省 analyze，自动决策链）")
 	cmd.Flags().StringVar(&engine, "engine", "go", "引擎：go（默认，进程内）/ r（二期，子进程）")
-	cmd.Flags().StringVar(&report, "report", jsonReport, "输出格式：json（默认），单检验 md/csv，配置模式 html/docx/paper/svg/png")
+	cmd.Flags().StringVar(&report, "report", jsonReport, "输出格式：json（默认），单检验 md/csv，配置模式 md/html/docx/paper/svg/png/bundle")
 	cmd.Flags().BoolVar(&showVer, "version", false, "输出 gostats 与上游算源版本")
 	return cmd
 }
@@ -193,4 +185,19 @@ func exitCode(err error) int {
 	default:
 		return exitInternal
 	}
+}
+
+func emitTemplate(cmd *cobra.Command, template, out string) error {
+	n := cmd.Flags().NFlag()
+	if out != "" {
+		n--
+	}
+	if n != 1 {
+		return fmt.Errorf("%w：--template 仅可搭配 --out", errBadInput)
+	}
+	b, err := examples.Templates.ReadFile(template + ".json")
+	if err != nil {
+		return fmt.Errorf("%w：未知模板", errBadInput)
+	}
+	return writeOutput(cmd.OutOrStdout(), out, b)
 }

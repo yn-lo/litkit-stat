@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/csv"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -52,6 +54,9 @@ func loadData(cmd *cobra.Command, path, format string) (*dataset, error) {
 
 // 首行全为文本才可能是表头。A,100 是数据行；数字组名可用 --format long 明确指定。
 func parseCSV(text, format string) (*dataset, error) {
+	if !utf8.ValidString(text) {
+		return nil, fmt.Errorf("%w：CSV 需要 UTF-8 编码", errBadInput)
+	}
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(text, "\ufeff"))).ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("%w：CSV 解析失败：%v", errBadInput, err)
@@ -164,6 +169,9 @@ func observations(values []*float64, label string) ([]float64, error) {
 }
 
 func parseJSON(raw []byte) (*dataset, error) {
+	if !jsontext.Value(raw).IsValid() {
+		return nil, fmt.Errorf("%w：JSON 非法或包含重复键", errBadInput)
+	}
 	var in struct{ Columns, Groups json.RawMessage }
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, fmt.Errorf("%w：JSON 解析失败：%v", errBadInput, err)

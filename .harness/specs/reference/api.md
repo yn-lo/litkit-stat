@@ -112,3 +112,10 @@ owner: gostats-core
 - `regression` 的首项为因变量，其余为预测变量。含截距普通最小二乘，B 为未标准化系数。输出 SE、t、双侧 P、单项 95% CI、R² 与调整 R²。需自行核对线性、独立性、残差与方差假设。`analysis.regression.Terms` 首项为截距，不包含逐行残差。
 - `scale` 至少三道已统一计分方向的题目。报告 Cronbach α、Feldt 95% CI、标准化 α、校正题总相关、删题后 α 和 Bartlett 球形检验。量表统计见 `analysis.scale`。不得据此宣称量表效度已确立。
 - [forest.json](../../../examples/forest.json) 搭配 paired.csv 使用，`plot.type: "forest"` 不指定 x、y，展示 change 内所有同单位指标的均值差与未校正的 95% CI。变量短标签最多 8 字，图中竖线为零效应参考线。
+### 交接及归档
+
+`--template NAME --out plan.json` 生成 UTF-8 配置，模板名为 examples 内七个 JSON 文件的主文件名。`--report md` 输出按 Markdown 转义的表格，供 litkit 手稿使用。`--report bundle --out report.zip` 同次计算打包 config.json、results.json、version.txt、paper.docx、preview.html、table.md。有 plot 时还包含 figure.svg、figure.png，Word 内嵌图片。没有 plot 时 Word 只含表格。
+
+归档不包含输入 CSV 或字体文件。保留对应的输入、命令与字体，使用相同版本重跑。临床数据需另行脱敏，图形中可能有逐个观测的精确坐标。`--font` 显式指定可用于 png、paper 和含图的 bundle。默认尝试 Windows 微软雅黑、Linux 系统路径下的 Noto Sans CJK 或 macOS PingFang。TTC 使用第一款字体，缺字请显式提供适用字体。
+
+提示 AI 时可提供已导出的模板和列字典，要求只返回一份 JSON，保留研究方案规定的组序、时间顺序、单位和缺失策略。未确定的分析方法交由研究者决定。CLI 离线校验配置并输出预览，不调用外部模型。
