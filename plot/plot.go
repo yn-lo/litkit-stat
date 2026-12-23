@@ -152,6 +152,9 @@ func Build(a dataset.Analysis, s Spec) (Plot, error) {
 	if err := s.defaults(); err != nil {
 		return Plot{}, err
 	}
+	if s.Type == "forest" {
+		return forestPlot(a, s)
+	}
 	m, err := s.selectData(a)
 	if err != nil {
 		return Plot{}, err

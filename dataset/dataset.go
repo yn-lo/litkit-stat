@@ -11,6 +11,8 @@ import (
 	"github.com/yn-lo/gostats/stats"
 )
 
+const exclude = "exclude"
+
 // Categorical 标识名义分类变量。
 const Categorical = "categorical"
 
@@ -45,9 +47,12 @@ type Variable struct {
 
 // Analysis 保存可复用的分析结果，默认 JSON 不暴露原始观测或受试者 ID。
 type Analysis struct {
-	Plan     Plan      `json:"plan"`
-	Groups   []string  `json:"groups"`
-	Measures []Measure `json:"measures"`
+	Correlations []Correlation     `json:"correlations,omitempty"`
+	Regression   *stats.Regression `json:"regression,omitempty"`
+	Scale        *stats.Scale      `json:"scale,omitempty"`
+	Plan         Plan              `json:"plan"`
+	Groups       []string          `json:"groups"`
+	Measures     []Measure         `json:"measures"`
 }
 
 // Measure 表示一个变量的组间比较，或某一组内的配对比较。
@@ -163,7 +168,7 @@ func (p Plan) validate() error {
 	if len(p.Variables) == 0 {
 		return fmt.Errorf("variables 不能为空")
 	}
-	if p.Missing != "" && p.Missing != "reject" && p.Missing != "exclude" {
+	if p.Missing != "" && p.Missing != "reject" && p.Missing != exclude {
 		return fmt.Errorf("missing 仅支持 reject 或 exclude")
 	}
 	if p.TimeBy == "" && len(p.TimeOrder) > 0 {
@@ -207,12 +212,21 @@ func Analyze(p Plan, rows []Row) (Analysis, error) {
 		return Analysis{}, err
 	}
 	a := Analysis{Plan: p, Groups: groups}
+	if p.Matrix() {
+		rows, err = p.listwise(rows)
+		if err != nil {
+			return Analysis{}, err
+		}
+	}
 	for _, v := range p.Variables {
 		ms, err := p.measure(v, people, groups, rows)
 		if err != nil {
 			return Analysis{}, fmt.Errorf("%s：%w", v.Field, err)
 		}
 		a.Measures = append(a.Measures, ms...)
+	}
+	if p.Matrix() {
+		return a.matrix()
 	}
 	if p.Adjust != "" {
 		if err := a.adjust(); err != nil {
@@ -296,7 +310,7 @@ func (p Plan) independent(v Variable, people []subject, groups []string, rows []
 		totals[j]++
 		totals[all]++
 		if value == "" {
-			if p.Missing != "exclude" {
+			if p.Missing != exclude {
 				return m, fmt.Errorf("第 %d 行观测缺失", i+1)
 			}
 			continue
@@ -360,7 +374,7 @@ func (p Plan) paired(v Variable, people []subject, groups []string, rows []Row) 
 				return nil, err
 			}
 			if !ok {
-				if p.Missing != "exclude" {
+				if p.Missing != exclude {
 					return nil, fmt.Errorf("受试者缺少时间点或配对观测")
 				}
 				continue

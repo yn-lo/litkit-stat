@@ -1,0 +1,22 @@
+{
+  "type": "scale",
+  "title": "量表内部一致性与条目分析",
+  "subject_id": "id",
+  "variables": [
+    {
+      "field": "x",
+      "label": "评分 X",
+      "type": "continuous"
+    },
+    {
+      "field": "y",
+      "label": "评分 Y",
+      "type": "continuous"
+    },
+    {
+      "field": "z",
+      "label": "评分 Z",
+      "type": "continuous"
+    }
+  ]
+}

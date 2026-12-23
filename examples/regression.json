@@ -1,0 +1,22 @@
+{
+  "type": "regression",
+  "title": "多元线性回归结果",
+  "subject_id": "id",
+  "variables": [
+    {
+      "field": "y",
+      "label": "评分 Y",
+      "type": "continuous"
+    },
+    {
+      "field": "x",
+      "label": "评分 X",
+      "type": "continuous"
+    },
+    {
+      "field": "z",
+      "label": "评分 Z",
+      "type": "continuous"
+    }
+  ]
+}

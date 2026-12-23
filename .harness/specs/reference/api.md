@@ -104,3 +104,11 @@ owner: gostats-core
 `type: "change"` 使用 [change.json](../../../examples/change.json) 和 [paired.csv](../../../examples/paired.csv)。指定两个时间点和两组的顺序。仅纳入每个指标的完整配对，Δ 为后减前，`estimate` 列是第一组 Δ 均值减第二组 Δ 均值。显式指定 `welch` 或 `ttest`。该分析比较未调整的变化量，不能代替协变量调整或复杂纵向模型。
 
 可在顶层指定 `adjust` 为 `holm`、`bonferroni` 或 `BH`。同一配置的所有有效检验构成一个预先定义的检验族，至少两个。保留原始 Result.P，另存 `adjusted_p`，表格追加校正列，图上使用注明方法的校正值。区间仍为单项 95% CI。BH 需考虑检验间的依赖条件。
+### 完整病例矩阵与森林图
+
+[相关矩阵](../../../examples/correlation.json)、[回归](../../../examples/regression.json)和[量表](../../../examples/scale.json)使用 [items.csv](../../../examples/items.csv)。三者均只接受连续变量，不分组、不指定时间点，按全列完整病例分析。`missing: "exclude"` 排除任一所选变量缺失的整行。固定列，`style.decimals` 控制系数精度（默认 3），不接收单项检验、单项格式或自选列。
+
+- `correlation` 输出 Pearson 下三角矩阵，括号中是双侧 P。指定 adjust 后对全部唯一变量对统一校正，原始检验在 `analysis.correlations`。
+- `regression` 的首项为因变量，其余为预测变量。含截距普通最小二乘，B 为未标准化系数。输出 SE、t、双侧 P、单项 95% CI、R² 与调整 R²。需自行核对线性、独立性、残差与方差假设。`analysis.regression.Terms` 首项为截距，不包含逐行残差。
+- `scale` 至少三道已统一计分方向的题目。报告 Cronbach α、Feldt 95% CI、标准化 α、校正题总相关、删题后 α 和 Bartlett 球形检验。量表统计见 `analysis.scale`。不得据此宣称量表效度已确立。
+- [forest.json](../../../examples/forest.json) 搭配 paired.csv 使用，`plot.type: "forest"` 不指定 x、y，展示 change 内所有同单位指标的均值差与未校正的 95% CI。变量短标签最多 8 字，图中竖线为零效应参考线。

@@ -84,6 +84,9 @@ func Build(a dataset.Analysis, o Options) (Table, error) {
 	if err := s.validate(); err != nil {
 		return Table{}, err
 	}
+	if a.Plan.Matrix() {
+		return modelTable(a, o)
+	}
 	if len(o.Columns) == 0 {
 		o.Columns = []string{colGroups}
 		if slices.ContainsFunc(a.Measures, func(m dataset.Measure) bool { return m.Result != nil }) {

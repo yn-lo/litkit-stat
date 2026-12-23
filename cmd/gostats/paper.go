@@ -102,7 +102,7 @@ func studyRows(in io.Reader, path string) ([]study.Row, error) {
 
 func (r request) render(a study.Analysis, format, fontPath string) ([]byte, error) {
 	switch r.Type {
-	case "metrics", "baseline", "descriptive", "comparison", "paired", study.Change:
+	case study.CorrelationMatrix, study.Regression, study.Scale, "metrics", "baseline", "descriptive", "comparison", "paired", study.Change:
 	default:
 		return nil, fmt.Errorf("未知分析类型 %q", r.Type)
 	}

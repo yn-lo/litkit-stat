@@ -114,3 +114,16 @@ func TestPairOverflow(t *testing.T) {
 		t.Error("差值溢出")
 	}
 }
+
+func TestListwise(t *testing.T) {
+	p := Plan{Type: "correlation", Missing: "exclude", Variables: []Variable{{Field: "x", Type: "continuous"}, {Field: "y", Type: "continuous"}}}
+	rows := []Row{{"x": "1", "y": "2"}, {"x": "", "y": "500"}, {"x": "2", "y": "3"}, {"x": "3", "y": "2"}, {"x": "4", "y": "7"}}
+	a, err := Analyze(p, rows)
+	if err != nil || a.Measures[1].Series[0].Raw["valid"] != 4 || a.Measures[1].Series[0].Raw["mean"] != 3.5 {
+		t.Fatal("全部列使用同一组完整病例", err)
+	}
+	rows[1]["y"] = "invalid"
+	if _, err = Analyze(p, rows); err == nil {
+		t.Fatal("排除缺失不能掩盖非数值")
+	}
+}

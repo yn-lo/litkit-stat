@@ -1,0 +1,23 @@
+{
+  "type": "correlation",
+  "title": "三项评分的相关矩阵",
+  "subject_id": "id",
+  "variables": [
+    {
+      "field": "x",
+      "label": "评分 X",
+      "type": "continuous"
+    },
+    {
+      "field": "y",
+      "label": "评分 Y",
+      "type": "continuous"
+    },
+    {
+      "field": "z",
+      "label": "评分 Z",
+      "type": "continuous"
+    }
+  ],
+  "adjust": "holm"
+}

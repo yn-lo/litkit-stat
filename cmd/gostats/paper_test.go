@@ -171,3 +171,25 @@ func TestAdjustmentAgreement(t *testing.T) {
 		t.Error("校正值应在表格和图中一致", err)
 	}
 }
+
+func TestMatrixReports(t *testing.T) {
+	for name, items := range map[string][]string{"correlation": {"0.840", "0.822", "0.700", "holm"}, "regression": {"0.777", "0.058", "1.588", "0.706"}, "scale": {"0.917", "16.855", "0.001", "Bartlett"}} {
+		args := []string{"--config", "../../examples/" + name + ".json", "--data", "../../examples/items.csv", "--report", "html"}
+		out, err := runCLI(t, "", args...)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		for _, s := range items {
+			if !strings.Contains(out, s) {
+				t.Error(name, s)
+			}
+		}
+	}
+}
+func TestForest(t *testing.T) {
+	out, err := runCLI(t, "", "--config", "../../examples/forest.json", "--data", "../../examples/paired.csv", "--report", "svg")
+	if err != nil || !strings.Contains(out, "-2.000") || !strings.Contains(out, "-3.144") || !strings.Contains(out, "对照组") {
+		t.Error("缺少变化差、CI 或组序", err)
+	}
+}
